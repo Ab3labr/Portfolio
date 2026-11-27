@@ -124,6 +124,10 @@ export function ProximityEffects() {
       if (!enabled || !hasPointer) return
 
       const nextCharacters = new Set<HTMLElement>()
+      // Read phase: gather every measurement before touching any style, so
+      // the browser computes layout once per frame instead of once per
+      // character. (This runs over every character span on the page.)
+      const readings: { character: HTMLElement; proximity: number }[] = []
 
       blocks.forEach((block) => {
         if (!block.isConnected) {
@@ -153,9 +157,14 @@ export function ProximityEffects() {
             const linear = Math.max(0, 1 - distance / proximityRadius)
             const proximity = linear * linear * (3 - 2 * linear)
 
-            character.style.setProperty("--proximity", proximity.toFixed(3))
+            readings.push({ character, proximity })
             if (proximity > 0) nextCharacters.add(character)
           })
+      })
+
+      // Write phase: no reads happen after the first write.
+      readings.forEach(({ character, proximity }) => {
+        character.style.setProperty("--proximity", proximity.toFixed(3))
       })
 
       activeCharacters.forEach((character) => {
@@ -256,3 +265,4 @@ export function ProximityEffects() {
 
   return null
 }
+

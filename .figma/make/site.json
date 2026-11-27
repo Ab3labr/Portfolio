@@ -1,15 +1,15 @@
 {
-  "title": "[Abel Abraham] — Product & Digital Portfolio",
+  "title": "Abel Abraham — Product & Digital Portfolio",
   "description": "A portfolio of product design, digital experiences, and technology projects.",
   "language": "en",
   "robots": {
-    "index": false
+    "index": true
   },
   "icons": {
     "icon": "/favicon.svg"
   },
   "openGraph": {
-    "image": "/social-share-placeholder.svg"
+    "image": "https://abelabraham.vercel.app/og-image.png"
   },
   "accessibility": {
     "addBypassLinks": false,

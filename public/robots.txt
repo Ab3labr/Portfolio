@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://abelabraham.vercel.app/sitemap.xml

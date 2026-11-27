@@ -87,12 +87,12 @@ export function HeroAboutTransition() {
       const progress = clamp(-bounds.top / scrollDistance)
       const heroExit = rangeProgress(progress, 0.06, 0.46)
       const metadataExit = rangeProgress(progress, 0.02, 0.4)
-      const portraitMove = rangeProgress(progress, 0.12, 0.74)
+      const portraitMove = rangeProgress(progress, 0.12, 0.95)
       const portraitFlip = rangeProgress(progress, 0.28, 0.68)
       const greetingEnter = rangeProgress(progress, 0.4, 0.56)
       const introductionEnter = rangeProgress(progress, 0.48, 0.66)
       const supportingEnter = rangeProgress(progress, 0.54, 0.7)
-      const aboutExit = rangeProgress(progress, 0.9, 0.99)
+      const aboutExit = rangeProgress(progress, 0.84, 1)
       const viewportHeight = window.innerHeight
 
       transition.style.setProperty(
@@ -151,6 +151,12 @@ export function HeroAboutTransition() {
         transition.offsetHeight - viewportHeight,
         1,
       )
+      // Land the #about anchor where the about composition is fully
+      // composed but before the exit fade begins (exit starts at 0.9).
+      transition.style.setProperty(
+        "--about-anchor-top",
+        `${Math.round(scrollDistance * 0.72)}px`,
+      )
       portraitStartX =
         viewportWidth - initialRight - portraitWidth / 2 - viewportWidth / 2
       portraitStartY =
@@ -202,15 +208,27 @@ export function HeroAboutTransition() {
           className="hero-transition-layer"
           aria-labelledby="hero-title"
         >
-          <div className="hero-meta hero-transition-meta">
-            <Text className="micro-label">{heroContent.portfolioLabel}</Text>
-            <div className="hero-meta-system">
-              <Text className="micro-label">{heroContent.disciplines}</Text>
-              <Text className="micro-label system-label">
-                {heroContent.systemLabel}
-              </Text>
+          {heroContent.portfolioLabel ||
+          heroContent.disciplines ||
+          heroContent.systemLabel ? (
+            <div className="hero-meta hero-transition-meta">
+              {heroContent.portfolioLabel ? (
+                <Text className="micro-label">{heroContent.portfolioLabel}</Text>
+              ) : null}
+              {heroContent.disciplines || heroContent.systemLabel ? (
+                <div className="hero-meta-system">
+                  {heroContent.disciplines ? (
+                    <Text className="micro-label">{heroContent.disciplines}</Text>
+                  ) : null}
+                  {heroContent.systemLabel ? (
+                    <Text className="micro-label system-label">
+                      {heroContent.systemLabel}
+                    </Text>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
-          </div>
+          ) : null}
 
           <div className="hero-composition">
             <Text
@@ -309,3 +327,4 @@ export function HeroAboutTransition() {
     </div>
   )
 }
+

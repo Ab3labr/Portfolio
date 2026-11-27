@@ -6,7 +6,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react"
-import { siBehance } from "simple-icons"
+import { siBehance, siGithub } from "simple-icons"
 import ArrowIcon from "./ArrowIcon"
 import { Text } from "./primitives"
 
@@ -63,13 +63,20 @@ const contactItems = [
   },
   {
     number: "02",
+    label: "GITHUB",
+    value: "Ab3labr",
+    href: "https://github.com/Ab3labr",
+    icon: siGithub.path,
+  },
+  {
+    number: "03",
     label: "LINKEDIN",
     value: "Abel Abraham",
     href: "https://www.linkedin.com/in/abel-abraham-2993b1274/",
     icon: "linkedin",
   },
   {
-    number: "03",
+    number: "04",
     label: "BEHANCE",
     value: "Abel Abraham",
     href: "https://www.behance.net/abelabraham4",
@@ -615,3 +622,4 @@ export function Contact() {
     </footer>
   )
 }
+

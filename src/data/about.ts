@@ -1,7 +1,15 @@
-export const heroContent = {
+export type HeroContent = {
+  nameLead: string
+  nameAccent: string
+  portfolioLabel?: string
+  disciplines?: string
+  systemLabel?: string
+}
+
+export const heroContent: HeroContent = {
   nameLead: "Abel",
   nameAccent: "Abraham",
-} as const
+}
 
 export const aboutContent = {
   greeting: "HELLO.",

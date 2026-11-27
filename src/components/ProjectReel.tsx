@@ -101,15 +101,21 @@ export function ProjectReel({ projects }: ProjectReelProps) {
 
       track.style.transform = `translate3d(${-translateX}px, 0, 0)`
 
-      const activeIndex = Math.min(
+      const nextIndex = Math.min(
         Math.max(Math.round(translateX / Math.max(stepTravel, 1)), 0),
         projects.length - 1,
       )
-      updateActiveIndex(activeIndex)
+      updateActiveIndex(nextIndex)
     }
 
     const measure = () => {
       readingInterval = Math.max(stage.offsetHeight, 1)
+      // Panels are sized from the stage, not 100vw, so the scrollbar cannot
+      // leave a sliver of the previous panel visible at the end of the reel.
+      reel.style.setProperty(
+        "--project-frame-width",
+        `${stage.clientWidth}px`,
+      )
       horizontalTravel = Math.max(track.scrollWidth - stage.clientWidth, 0)
       const transitionCount = Math.max(projects.length - 1, 0)
       stepTravel = transitionCount > 0 ? horizontalTravel / transitionCount : 0
@@ -176,3 +182,4 @@ export function ProjectReel({ projects }: ProjectReelProps) {
     </div>
   )
 }
+

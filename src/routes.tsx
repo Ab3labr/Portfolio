@@ -5,6 +5,7 @@ export const router = createBrowserRouter([
   {
     path: "/",
     Component: RootLayout,
+    HydrateFallback: () => null,
     children: [
       {
         index: true,
@@ -14,16 +15,9 @@ export const router = createBrowserRouter([
         },
       },
       {
-        path: "work/:slug",
-        lazy: async () => {
-          const { ProjectPage } = await import("./pages/ProjectPage")
-          return { Component: ProjectPage }
-        },
-      },
-      {
         path: "*",
         lazy: async () => {
-          const { NotFoundPage } = await import("./pages/ProjectPage")
+          const { NotFoundPage } = await import("./pages/NotFoundPage")
           return { Component: NotFoundPage }
         },
       },

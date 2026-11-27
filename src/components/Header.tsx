@@ -50,7 +50,7 @@ export function Header() {
 
       shell.style.setProperty("--floating-nav-offset", `${offset}px`)
 
-      let nextActiveHash = location.pathname.startsWith("/work/") ? "#work" : ""
+      let nextActiveHash = ""
       if (location.pathname === "/") {
         nextActiveHash = navigationItems[0]?.hash ?? ""
         const activeLine = viewportHeight * 0.4

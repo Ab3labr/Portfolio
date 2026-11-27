@@ -28,6 +28,8 @@ export const PortraitCard = forwardRef<HTMLDivElement, PortraitCardProps>(
                 <img
                   src={face.src}
                   alt={face.alt}
+                  width={face.src === portraitFaces.front.src ? 1024 : 1122}
+                  height={face.src === portraitFaces.front.src ? 1536 : 1402}
                   loading="eager"
                   decoding="async"
                   onError={() => setFailedFace(side)}
@@ -49,3 +51,4 @@ export const PortraitCard = forwardRef<HTMLDivElement, PortraitCardProps>(
     )
   },
 )
+

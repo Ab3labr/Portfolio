@@ -26,7 +26,7 @@ function observeReveal(node: HTMLElement | null) {
         observer.unobserve(entry.target);
       });
     },
-    { rootMargin: "-8% 0px", threshold: 0.12 },
+    { rootMargin: "-8% 0px 0px", threshold: 0.12 },
   );
 
   revealObserver.observe(node);
