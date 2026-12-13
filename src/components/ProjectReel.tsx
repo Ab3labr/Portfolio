@@ -29,7 +29,6 @@ export function ProjectReel({ projects }: ProjectReelProps) {
       track.querySelectorAll<HTMLElement>(".project-frame"),
     )
     let readingInterval = 1
-    let transitionInterval = 0
     let horizontalTravel = 0
     let stepTravel = 0
     let activeIndex = -1
@@ -71,33 +70,13 @@ export function ProjectReel({ projects }: ProjectReelProps) {
       }
 
       const bounds = reel.getBoundingClientRect()
-      const totalScrollDistance =
-        readingInterval * projects.length + horizontalTravel
-      const scrollPosition = Math.min(
-        Math.max(-bounds.top, 0),
-        totalScrollDistance,
-      )
-      const intervalDistance = readingInterval + transitionInterval
-      const completedTransitions = Math.min(
-        Math.floor(scrollPosition / intervalDistance),
-        Math.max(projects.length - 1, 0),
-      )
-      const intervalProgress =
-        scrollPosition - completedTransitions * intervalDistance
-      const transitionProgress =
-        completedTransitions < projects.length - 1 && transitionInterval > 0
-          ? Math.min(
-              Math.max(
-                (intervalProgress - readingInterval) / transitionInterval,
-                0,
-              ),
-              1,
-            )
-          : 0
-      const translateX = Math.min(
-        horizontalTravel,
-        (completedTransitions + transitionProgress) * stepTravel,
-      )
+      // The pinned span is the reel's own scroll length. Mapping it linearly
+      // onto the horizontal travel keeps velocity constant for the whole
+      // engagement: no frozen plateaus, no catch-up slides, and the reverse
+      // direction is the exact mirror of the forward one.
+      const span = Math.max(reel.offsetHeight - window.innerHeight, 1)
+      const progress = Math.min(Math.max(-bounds.top / span, 0), 1)
+      const translateX = progress * horizontalTravel
 
       track.style.transform = `translate3d(${-translateX}px, 0, 0)`
 
@@ -119,7 +98,6 @@ export function ProjectReel({ projects }: ProjectReelProps) {
       horizontalTravel = Math.max(track.scrollWidth - stage.clientWidth, 0)
       const transitionCount = Math.max(projects.length - 1, 0)
       stepTravel = transitionCount > 0 ? horizontalTravel / transitionCount : 0
-      transitionInterval = stepTravel
       reel.style.setProperty(
         "--reel-scroll-distance",
         `${readingInterval * projects.length + horizontalTravel}px`,

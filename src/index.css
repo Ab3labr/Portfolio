@@ -247,13 +247,13 @@ a {
 
 .hero-about-transition {
   position: relative;
-  height: 320svh;
+  height: 440svh;
   background: transparent;
 }
 
 .about-scroll-anchor {
   position: absolute;
-  top: var(--about-anchor-top, 158.4svh);
+  top: var(--about-anchor-top, 244.8svh);
   left: 0;
   width: 1px;
   height: 1px;
@@ -297,8 +297,7 @@ a {
   will-change: transform;
 }
 
-.hero-transition-layer .hero-footer,
-.hero-transition-layer > .section-signal {
+.hero-transition-layer .hero-footer {
   transform: translate3d(0, var(--hero-meta-offset), 0);
   will-change: transform;
 }
@@ -542,7 +541,7 @@ a {
   margin-inline: auto;
   padding-right: 0;
   padding-left: 0;
-  transform: none;
+  transform: translate3d(0, var(--about-layer-offset, 0px), 0);
   grid-template-rows: auto 1fr auto auto;
   grid-template-columns:
     minmax(0, 1fr) var(--about-image-width)
@@ -676,20 +675,6 @@ a {
   opacity: var(--supporting-opacity);
   transform: translate3d(0, var(--about-offset), 0);
   will-change: opacity, transform;
-}
-
-.about-transition-layer > .section-signal.reveal {
-  grid-row: 4;
-  grid-column: 1 / -1;
-  margin-top: 2rem;
-  transform: translate3d(0, var(--about-offset), 0);
-}
-
-.about-transition-layer > .section-signal .micro-label {
-  color: #626262;
-}
-.about-transition-layer > .section-signal .signal-line {
-  background: rgba(40, 40, 40, 0.24);
 }
 
 .display-title,
@@ -2682,8 +2667,7 @@ em {
 
   .hero-transition-meta,
   .hero-transition-layer .hero-composition,
-  .hero-transition-layer .hero-footer,
-  .hero-transition-layer > .section-signal {
+  .hero-transition-layer .hero-footer {
     transform: none;
     will-change: auto;
   }
@@ -2740,8 +2724,7 @@ em {
   .about-transition-greeting,
   .about-transition-introduction,
   .about-transition-support,
-  .about-transition-facts,
-  .about-transition-layer > .section-signal.reveal {
+  .about-transition-facts {
     grid-column: 1;
     margin: 0;
     padding: 0;
@@ -2776,10 +2759,6 @@ em {
 
   .about-transition-facts {
     grid-row: 5;
-  }
-
-  .about-transition-layer > .section-signal.reveal {
-    grid-row: 6;
   }
 
   .section-signal {
@@ -3021,8 +3000,7 @@ em {
 
   .hero-transition-meta,
   .hero-transition-layer .hero-composition,
-  .hero-transition-layer .hero-footer,
-  .hero-transition-layer > .section-signal {
+  .hero-transition-layer .hero-footer {
     transform: none;
     will-change: auto;
   }
@@ -3051,8 +3029,7 @@ em {
   .about-transition-greeting,
   .about-transition-introduction,
   .about-transition-support,
-  .about-transition-facts,
-  .about-transition-layer > .section-signal.reveal {
+  .about-transition-facts {
     opacity: 1;
     transform: none;
     will-change: auto;

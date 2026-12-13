@@ -58,7 +58,7 @@ const contactItems = [
     number: "01",
     label: "EMAIL",
     value: "itsabel08@gmail.com",
-    href: "https://mail.google.com/mail/?view=cm&fs=1&to=itsabel08%40gmail.com",
+    href: "mailto:itsabel08@gmail.com",
     icon: "mail",
   },
   {

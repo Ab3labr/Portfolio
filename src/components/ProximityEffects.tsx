@@ -3,97 +3,7 @@ import { subscribeToScrollFrame } from "./scrollFrame"
 
 const CHARACTER_SELECTOR = "[data-proximity-char]"
 const BLOCK_SELECTOR = "[data-proximity-block]"
-const IGNORE_SELECTOR = [
-  "script",
-  "style",
-  "noscript",
-  "textarea",
-  "input",
-  "select",
-  "option",
-  "svg",
-  "canvas",
-  "video",
-  "img",
-  "[data-proximity-ignore]",
-  CHARACTER_SELECTOR,
-  ".proximity-text",
-  ".custom-cursor",
-  ".skills-marquee-label",
-  ".work-progress",
-  ".contact-printer-status-label",
-  ".hero-contact-arrow",
-  ".contact-link-arrow",
-].join(",")
-
 const proximityRadius = 180
-
-function wrapTextNode(node: Text, blocks: Set<HTMLElement>) {
-  const parent = node.parentElement
-  const value = node.nodeValue
-
-  if (!parent || !value || !value.trim()) return
-  if (parent.closest(IGNORE_SELECTOR)) return
-
-  const wrapper = document.createElement("span")
-  wrapper.className = "proximity-text"
-
-  Array.from(value).forEach((character) => {
-    if (/\s/.test(character)) {
-      wrapper.appendChild(document.createTextNode(character))
-      return
-    }
-
-    const span = document.createElement("span")
-    span.className = "proximity-char"
-    span.setAttribute("data-proximity-char", "")
-    span.textContent = character
-    wrapper.appendChild(span)
-  })
-
-  parent.setAttribute("data-proximity-block", "")
-  blocks.add(parent)
-  node.replaceWith(wrapper)
-}
-
-function scanSubtree(root: Node, blocks: Set<HTMLElement>) {
-  if (root.nodeType === Node.TEXT_NODE) {
-    wrapTextNode(root as Text, blocks)
-    return
-  }
-
-  if (
-    root.nodeType !== Node.ELEMENT_NODE &&
-    root.nodeType !== Node.DOCUMENT_FRAGMENT_NODE
-  ) {
-    return
-  }
-
-  if (root instanceof Element) {
-    if (root.matches(IGNORE_SELECTOR)) return
-
-    if (root.matches(BLOCK_SELECTOR)) blocks.add(root as HTMLElement)
-    root
-      .querySelectorAll<HTMLElement>(BLOCK_SELECTOR)
-      .forEach((block) => blocks.add(block))
-  }
-
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = node.parentElement
-      if (!parent || !node.nodeValue?.trim()) return NodeFilter.FILTER_REJECT
-      if (parent.closest(IGNORE_SELECTOR)) return NodeFilter.FILTER_REJECT
-      return NodeFilter.FILTER_ACCEPT
-    },
-  })
-  const textNodes: Text[] = []
-
-  while (walker.nextNode()) {
-    textNodes.push(walker.currentNode as Text)
-  }
-
-  textNodes.forEach((node) => wrapTextNode(node, blocks))
-}
 
 export function ProximityEffects() {
   useEffect(() => {
@@ -102,9 +12,7 @@ export function ProximityEffects() {
 
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)")
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const blocks = new Set<HTMLElement>()
     let activeCharacters = new Set<HTMLElement>()
-    let observer: MutationObserver | null = null
     let animationFrame = 0
     let unsubscribeScroll: (() => void) | null = null
     let enabled = false
@@ -126,15 +34,10 @@ export function ProximityEffects() {
       const nextCharacters = new Set<HTMLElement>()
       // Read phase: gather every measurement before touching any style, so
       // the browser computes layout once per frame instead of once per
-      // character. (This runs over every character span on the page.)
+      // character.
       const readings: { character: HTMLElement; proximity: number }[] = []
 
-      blocks.forEach((block) => {
-        if (!block.isConnected) {
-          blocks.delete(block)
-          return
-        }
-
+      shell.querySelectorAll<HTMLElement>(BLOCK_SELECTOR).forEach((block) => {
         const bounds = block.getBoundingClientRect()
         if (bounds.width === 0 && bounds.height === 0) return
         if (
@@ -197,26 +100,6 @@ export function ProximityEffects() {
       if (enabled || !finePointer.matches || reducedMotion.matches) return
 
       enabled = true
-      scanSubtree(shell, blocks)
-
-      observer = new MutationObserver((mutations) => {
-        mutations.forEach((mutation) => {
-          if (mutation.type === "characterData") {
-            scanSubtree(mutation.target, blocks)
-            return
-          }
-
-          mutation.addedNodes.forEach((node) => {
-            scanSubtree(node, blocks)
-          })
-        })
-      })
-      observer.observe(shell, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-      })
-      observer.takeRecords()
 
       window.addEventListener("pointermove", handlePointerMove, {
         passive: true,
@@ -230,8 +113,6 @@ export function ProximityEffects() {
       if (!enabled) return
 
       enabled = false
-      observer?.disconnect()
-      observer = null
       window.removeEventListener("pointermove", handlePointerMove)
       document.documentElement.removeEventListener(
         "pointerleave",

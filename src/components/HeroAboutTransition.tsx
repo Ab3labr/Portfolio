@@ -2,7 +2,6 @@ import { useEffect, useRef, type CSSProperties } from "react"
 import { aboutContent, heroContent } from "../data/about"
 import ArrowIcon from "./ArrowIcon"
 import { PortraitCard } from "./PortraitCard"
-import { SectionSignal } from "./SectionSignal"
 import { Text } from "./primitives"
 import {
   requestSharedScrollFrame,
@@ -85,14 +84,21 @@ export function HeroAboutTransition() {
 
       const bounds = transition.getBoundingClientRect()
       const progress = clamp(-bounds.top / scrollDistance)
-      const heroExit = rangeProgress(progress, 0.06, 0.46)
-      const metadataExit = rangeProgress(progress, 0.02, 0.4)
-      const portraitMove = rangeProgress(progress, 0.12, 0.95)
-      const portraitFlip = rangeProgress(progress, 0.28, 0.68)
-      const greetingEnter = rangeProgress(progress, 0.4, 0.56)
-      const introductionEnter = rangeProgress(progress, 0.48, 0.66)
-      const supportingEnter = rangeProgress(progress, 0.54, 0.7)
-      const aboutExit = rangeProgress(progress, 0.84, 1)
+      // Phases, in scroll order:
+      //   A  0.04-0.38  hero leaves (copy lifts, fades)
+      //   B  0.06-0.46  portrait travels into place and flips, settled by 0.46
+      //   C  0.48-0.66  the About copy arrives in three discrete beats
+      //   D  0.66-0.86  stable reading interval: nothing moves
+      //   E  0.86-1.00  composition lifts before the pin releases
+      const heroExit = rangeProgress(progress, 0.04, 0.3)
+      const metadataExit = rangeProgress(progress, 0.02, 0.24)
+      const heroFade = rangeProgress(progress, 0.14, 0.38)
+      const portraitMove = rangeProgress(progress, 0.06, 0.46)
+      const portraitFlip = rangeProgress(progress, 0.18, 0.38)
+      const greetingEnter = rangeProgress(progress, 0.48, 0.54)
+      const introductionEnter = rangeProgress(progress, 0.54, 0.6)
+      const supportingEnter = rangeProgress(progress, 0.6, 0.66)
+      const aboutDepart = rangeProgress(progress, 0.86, 1)
       const viewportHeight = window.innerHeight
 
       transition.style.setProperty(
@@ -103,10 +109,7 @@ export function HeroAboutTransition() {
         "--hero-meta-offset",
         `${-metadataExit * viewportHeight * 0.22}px`,
       )
-      transition.style.setProperty(
-        "--hero-opacity",
-        `${1 - rangeProgress(progress, 0.2, 0.52)}`,
-      )
+      transition.style.setProperty("--hero-opacity", `${1 - heroFade}`)
       transition.style.setProperty(
         "--portrait-x",
         `${portraitStartX * (1 - portraitMove)}px`,
@@ -135,7 +138,10 @@ export function HeroAboutTransition() {
         "--about-offset",
         `${(1 - introductionEnter) * 16}px`,
       )
-      transition.style.setProperty("--about-opacity", `${1 - aboutExit}`)
+      transition.style.setProperty(
+        "--about-layer-offset",
+        `${-aboutDepart * viewportHeight * 0.05}px`,
+      )
     }
 
     const measure = () => {
@@ -151,8 +157,8 @@ export function HeroAboutTransition() {
         transition.offsetHeight - viewportHeight,
         1,
       )
-      // Land the #about anchor where the about composition is fully
-      // composed but before the exit fade begins (exit starts at 0.9).
+      // Land the #about anchor inside the stable reading interval
+      // (0.66-0.86), not on the exit.
       transition.style.setProperty(
         "--about-anchor-top",
         `${Math.round(scrollDistance * 0.72)}px`,
@@ -196,7 +202,8 @@ export function HeroAboutTransition() {
           "--greeting-opacity": 0,
           "--introduction-opacity": 0,
           "--supporting-opacity": 0,
-          "--about-offset": "8vh",
+          "--about-offset": "16px",
+          "--about-layer-offset": "0px",
           "--about-opacity": 1,
         } as CSSProperties
       }
@@ -256,7 +263,6 @@ export function HeroAboutTransition() {
           <div className="hero-footer">
             <Text className="hero-secondary-label">Scroll to Explore</Text>
           </div>
-          <SectionSignal index="01" label="ABOUT" />
         </section>
 
         <PortraitCard
@@ -320,8 +326,6 @@ export function HeroAboutTransition() {
               </div>
             ))}
           </div>
-
-          <SectionSignal index="02" label="SKILLS" />
         </section>
       </div>
     </div>
