@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react"
 import { Outlet, ScrollRestoration, useLocation } from "react-router"
 import { CustomCursor } from "../components/CustomCursor"
-import { Header } from "../components/Header"
 import { ProximityEffects } from "../components/ProximityEffects"
 import { NavLink } from "../components/primitives"
 
@@ -49,7 +48,6 @@ export function RootLayout() {
         Skip to content
       </NavLink>
       <CustomCursor />
-      <Header />
       <main id="main-content" tabIndex={-1}>
         <Outlet />
       </main>

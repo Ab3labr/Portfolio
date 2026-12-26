@@ -1,8 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react"
-import { aboutContent, heroContent } from "../data/about"
-import ArrowIcon from "./ArrowIcon"
-import { PortraitCard } from "./PortraitCard"
-import { Text } from "./primitives"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
 import {
   requestSharedScrollFrame,
   subscribeToScrollFrame,
@@ -66,6 +62,16 @@ function AboutProximityText({ text }: { text: string }) {
 export function HeroAboutTransition() {
   const transitionRef = useRef<HTMLDivElement>(null)
   const portraitRef = useRef<HTMLDivElement>(null)
+  const [formattedDate, setFormattedDate] = useState("")
+
+  useEffect(() => {
+    setFormattedDate(
+      new Date().toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "long",
+      }),
+    )
+  }, [])
 
   useEffect(() => {
     const transition = transitionRef.current
@@ -121,6 +127,10 @@ export function HeroAboutTransition() {
       transition.style.setProperty(
         "--portrait-rotation",
         `${portraitFlip * 180}deg`,
+      )
+      transition.style.setProperty(
+        "--portrait-opacity",
+        `${rangeProgress(progress, 0.08, 0.24)}`,
       )
       transition.style.setProperty(
         "--greeting-opacity",
@@ -187,6 +197,7 @@ export function HeroAboutTransition() {
   }, [])
 
   return (
+    <>
     <div
       className="hero-about-transition"
       id="top"
@@ -199,6 +210,7 @@ export function HeroAboutTransition() {
           "--portrait-x": "0px",
           "--portrait-y": "0px",
           "--portrait-rotation": "0deg",
+          "--portrait-opacity": 0,
           "--greeting-opacity": 0,
           "--introduction-opacity": 0,
           "--supporting-opacity": 0,
@@ -215,120 +227,167 @@ export function HeroAboutTransition() {
           className="hero-transition-layer"
           aria-labelledby="hero-title"
         >
-          {heroContent.portfolioLabel ||
-          heroContent.disciplines ||
-          heroContent.systemLabel ? (
-            <div className="hero-meta hero-transition-meta">
-              {heroContent.portfolioLabel ? (
-                <Text className="micro-label">{heroContent.portfolioLabel}</Text>
-              ) : null}
-              {heroContent.disciplines || heroContent.systemLabel ? (
-                <div className="hero-meta-system">
-                  {heroContent.disciplines ? (
-                    <Text className="micro-label">{heroContent.disciplines}</Text>
-                  ) : null}
-                  {heroContent.systemLabel ? (
-                    <Text className="micro-label system-label">
-                      {heroContent.systemLabel}
-                    </Text>
-                  ) : null}
-                </div>
-              ) : null}
+          <div className="hero-mountain-bg" aria-hidden="true" />
+          <div className="hero-mountain-overlay" aria-hidden="true" />
+
+          <span className="hero-wordmark">ABEL.</span>
+
+          <article className="hero-postcard">
+            <img
+              className="hero-postcard-bg"
+              src="/assets/hero-postcard.png"
+              alt=""
+              aria-hidden="true"
+              loading="eager"
+              decoding="async"
+            />
+            <div className="hero-postcard-left">
+              <p className="hero-postcard-greeting">Hello! I&apos;m</p>
+              <p className="hero-postcard-name">Abel Abraham</p>
+              <p className="hero-postcard-role">Designer &amp; Developer</p>
             </div>
-          ) : null}
 
-          <div className="hero-composition">
-            <Text
-              as="h1"
-              className="display-title hero-name hero-name--enter"
-              id="hero-title"
-              data-proximity-block=""
-              aria-label={`${heroContent.nameLead} ${heroContent.nameAccent}`}
-            >
-              <HeroNameLine text={heroContent.nameLead} />
-              <HeroNameLine
-                className="display-accent"
-                text={heroContent.nameAccent}
-                startIndex={heroContent.nameLead.length}
-              />
-            </Text>
-            <a className="hero-contact-link" href="#contact">
-              <span>Say Hello</span>
-              <span className="hero-contact-arrow" aria-hidden="true">
-                <ArrowIcon />
-              </span>
-            </a>
-          </div>
-
-          <div className="hero-footer">
-            <Text className="hero-secondary-label">Scroll to Explore</Text>
-          </div>
-        </section>
-
-        <PortraitCard
-          className="portrait-card--animated"
-          caption="Design / Build / Refine"
-          ref={portraitRef}
-        />
-
-        <section
-          className="about-transition-layer"
-          aria-labelledby="about-title"
-        >
-          <div className="about-transition-greeting">
-            <span className="about-transition-star" aria-hidden="true">
-              <svg viewBox="0 0 32 32" focusable="false">
-                <path d="M16 1C17.7 9.4 22.6 14.3 31 16C22.6 17.7 17.7 22.6 16 31C14.3 22.6 9.4 17.7 1 16C9.4 14.3 14.3 9.4 16 1Z" />
+            <div className="hero-postcard-photo-wrap">
+              <svg
+                className="hero-paperclip"
+                viewBox="0 0 36 82"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient
+                    id="paperclip-silver-outer"
+                    x1="4"
+                    y1="2"
+                    x2="32"
+                    y2="80"
+                    gradientUnits="userSpaceOnUse"
+                  >
+                    <stop offset="0%" stopColor="#f8fafc" />
+                    <stop offset="22%" stopColor="#94a3b8" />
+                    <stop offset="48%" stopColor="#e2e8f0" />
+                    <stop offset="72%" stopColor="#64748b" />
+                    <stop offset="100%" stopColor="#cbd5e1" />
+                  </linearGradient>
+                  <linearGradient
+                    id="paperclip-silver-inner"
+                    x1="10"
+                    y1="14"
+                    x2="26"
+                    y2="68"
+                    gradientUnits="userSpaceOnUse"
+                  >
+                    <stop offset="0%" stopColor="#64748b" />
+                    <stop offset="35%" stopColor="#e2e8f0" />
+                    <stop offset="70%" stopColor="#94a3b8" />
+                    <stop offset="100%" stopColor="#f1f5f9" />
+                  </linearGradient>
+                </defs>
+                {/* Contact shadow on photograph */}
+                <path
+                  d="M25.5 23V58.5C25.5 65.4036 19.9036 71 13 71C6.09644 71 0.5 65.4036 0.5 58.5V16.5C0.5 8.49187 6.99187 2 15 2C23.0081 2 29.5 8.49187 29.5 16.5V54.5C29.5 59.1944 25.6944 63 21 63C16.3056 63 12.5 59.1944 12.5 54.5V23"
+                  transform="translate(5, 5)"
+                  stroke="rgba(15, 23, 42, 0.36)"
+                  strokeWidth="4.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {/* Dark metallic outer edge */}
+                <path
+                  d="M25.5 23V58.5C25.5 65.4036 19.9036 71 13 71C6.09644 71 0.5 65.4036 0.5 58.5V16.5C0.5 8.49187 6.99187 2 15 2C23.0081 2 29.5 8.49187 29.5 16.5V54.5C29.5 59.1944 25.6944 63 21 63C16.3056 63 12.5 59.1944 12.5 54.5V23"
+                  transform="translate(3, 2)"
+                  stroke="#27272a"
+                  strokeWidth="4.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {/* Main metallic wire body */}
+                <path
+                  d="M25.5 23V58.5C25.5 65.4036 19.9036 71 13 71C6.09644 71 0.5 65.4036 0.5 58.5V16.5C0.5 8.49187 6.99187 2 15 2C23.0081 2 29.5 8.49187 29.5 16.5V54.5C29.5 59.1944 25.6944 63 21 63C16.3056 63 12.5 59.1944 12.5 54.5V23"
+                  transform="translate(3, 2)"
+                  stroke="url(#paperclip-silver-outer)"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {/* Specular highlight along wire */}
+                <path
+                  d="M25.5 23V58.5C25.5 65.4036 19.9036 71 13 71C6.09644 71 0.5 65.4036 0.5 58.5V16.5C0.5 8.49187 6.99187 2 15 2C23.0081 2 29.5 8.49187 29.5 16.5V54.5C29.5 59.1944 25.6944 63 21 63C16.3056 63 12.5 59.1944 12.5 54.5V23"
+                  transform="translate(2.6, 1.6)"
+                  stroke="url(#paperclip-silver-inner)"
+                  strokeWidth="1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.9"
+                />
               </svg>
-            </span>
-            <Text className="micro-label">{aboutContent.greeting}</Text>
-          </div>
+              <img
+                className="hero-postcard-photo"
+                src="/assets/hero-portrait.jpg"
+                alt="Portrait of Abel Abraham"
+                loading="eager"
+                decoding="async"
+              />
+            </div>
 
-          <PortraitCard className="portrait-card--static" />
+            <div className="hero-postcard-title-wrap">
+              <h1 className="hero-postcard-title" id="hero-title">
+                Portfolio
+              </h1>
+              <span className="hero-postcard-edition">VOL_01</span>
+            </div>
 
-          <div className="about-transition-introduction">
-            <Text
-              as="h2"
-              className="section-title about-title"
-              id="about-title"
-              data-proximity-block=""
-              aria-label={aboutContent.titleLines.join(" ")}
-            >
-              {aboutContent.titleLines.map((line, index) => (
-                <span key={line} aria-hidden="true">
-                  {index === aboutContent.titleLines.length - 1 ? (
-                    <em>
-                      <AboutProximityText text={line} />
-                    </em>
-                  ) : (
-                    <AboutProximityText text={line} />
-                  )}
-                </span>
-              ))}
-            </Text>
-          </div>
-
-          <div className="about-transition-support">
-            <Text className="editorial-copy">{aboutContent.introduction}</Text>
-            <a className="about-work-link" href="#work">
-              {aboutContent.workLinkLabel}
-              <ArrowIcon className="about-work-arrow" />
-            </a>
-          </div>
-
-          <div className="about-facts about-transition-facts">
-            {aboutContent.details.map((detail) => (
-              <div className="about-fact" key={detail.label}>
-                <Text className="micro-label">{detail.label}</Text>
-                <Text className="micro-label about-fact-value">
-                  {detail.value}
-                </Text>
-              </div>
-            ))}
-          </div>
+            <img
+              className="hero-postcard-stamp"
+              src="/assets/hero-stamp.png"
+              alt="Vintage 15 paise India tiger postage stamp"
+              loading="eager"
+              decoding="async"
+            />
+          </article>
         </section>
+
       </div>
     </div>
+    <section
+      className="manifesto-transition-layer"
+      aria-labelledby="manifesto-title"
+    >
+      <div className="manifesto-bg-word" aria-hidden="true">
+        DESIGN × ENGINEERING
+      </div>
+
+      <div className="manifesto-content">
+        <p className="manifesto-eyebrow">DESIGN × ENGINEERING</p>
+
+        <h2 className="manifesto-statement" id="manifesto-title">
+          &ldquo;Everything is just taste and numbers.&rdquo;
+        </h2>
+
+        <p className="manifesto-supporting">
+          I work between how a product feels and how it works.
+        </p>
+
+        <div className="manifesto-rule" aria-hidden="true" />
+
+        <div className="manifesto-pillars">
+          <div className="manifesto-pillar">
+            <span className="manifesto-pillar-label">01 — DESIGN</span>
+            <p className="manifesto-pillar-desc">
+              Interfaces, interactions and product thinking.
+            </p>
+          </div>
+          <div className="manifesto-pillar">
+            <span className="manifesto-pillar-label">02 — ENGINEERING</span>
+            <p className="manifesto-pillar-desc">
+              Frontend development and bringing ideas to life.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+    </>
   )
 }
 
