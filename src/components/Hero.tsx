@@ -85,9 +85,15 @@ export function Hero() {
         <div className="hero-transition-layer">
           <div className="hero-mountain-bg" aria-hidden="true" />
 
-          {/* Top-left ABEL. branding */}
+          {/* Top-left brand symbol */}
           <div className="hero-brand-mark" aria-hidden="true">
-            ABEL.
+            <img
+              className="hero-brand-symbol"
+              src="/assets/abel-symbol.svg"
+              alt=""
+              draggable={false}
+              decoding="async"
+            />
           </div>
 
           <article className="hero-postcard">
@@ -101,6 +107,15 @@ export function Hero() {
               decoding="async"
             />
             <div className="hero-postcard-inner">
+              <img
+                className="hero-postcard-artwork"
+                src="/assets/hero-postcard-artwork.png"
+                alt=""
+                aria-hidden="true"
+                loading="eager"
+                decoding="async"
+                draggable={false}
+              />
               <div className="hero-postcard-left">
                 <p className="hero-postcard-greeting">Hello! I&apos;m</p>
                 <p className="hero-postcard-name">Abel Abraham</p>

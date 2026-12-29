@@ -4091,14 +4091,29 @@ em {
   top: clamp(1.35rem, 2.9vh, 1.7rem);
   left: clamp(2rem, 3vw, 2.5rem);
   z-index: 4;
-  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
-  font-size: 1.35rem;
-  font-weight: 800;
-  font-style: italic;
-  letter-spacing: 0.04em;
-  color: #f5f5f4;
+  display: block;
+  width: clamp(2.1rem, 2.9vw, 2.65rem);
+  aspect-ratio: 409.32 / 375.59;
+  transform-origin: center;
+  cursor: default;
+  pointer-events: auto;
   user-select: none;
+  transition: transform 450ms var(--ease-cinematic);
+}
+
+.hero-brand-symbol {
+  display: block;
+  width: 100%;
+  height: auto;
   pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hero-brand-mark:hover {
+    transform: scale(1.06) rotate(-4deg);
+  }
 }
 
 .hero-postcard {
@@ -4148,6 +4163,20 @@ em {
   z-index: 0;
 }
 
+.hero-postcard-artwork {
+  position: absolute;
+  top: 25.37%;
+  left: 54.26%;
+  z-index: 1;
+  width: 38.07%;
+  height: auto;
+  aspect-ratio: 450 / 430;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
 .hero-postcard-left {
   position: absolute;
   top: 32.3%;
@@ -4160,7 +4189,7 @@ em {
 
 .hero-postcard-greeting {
   margin: 0 0 1.45rem;
-  font-family: "Figma Hand", "Patrick Hand", cursive;
+  font-family: "Caveat", cursive;
   font-size: clamp(1.25rem, 1.75vw, 1.6rem);
   font-weight: 400;
   line-height: 1.2;
@@ -4350,7 +4379,25 @@ em {
   }
 }
 
+@media (max-width: 600px) and (orientation: portrait) {
+  .hero-postcard-artwork {
+    top: 46%;
+    left: 55%;
+    width: 40%;
+  }
+}
+
+@media (max-width: 345px) and (orientation: portrait) {
+  .hero-postcard-artwork {
+    top: 54%;
+  }
+}
+
 @media (max-width: 600px) {
+  .hero-brand-mark {
+    width: 1.9rem;
+  }
+
   .hero-postcard {
     width: calc(100vw - 2rem);
     height: auto;
@@ -4507,6 +4554,10 @@ em {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hero-brand-mark {
+    transition: none;
+  }
+
   .hero-mountain-bg,
   .hero-postcard,
   .hero-postcard-photo-wrap,
