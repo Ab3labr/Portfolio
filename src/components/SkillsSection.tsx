@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 import {
+  siAcode,
+  siClaudecode,
   siCss,
   siFigma,
   siGit,
@@ -11,7 +13,6 @@ import {
 } from "simple-icons"
 import { featuredSkills, skillCategories } from "../data/skills"
 import { Reveal } from "./Reveal"
-import { SectionSignal } from "./SectionSignal"
 import { Text } from "./primitives"
 
 const skillIconPaths: Record<(typeof featuredSkills)[number], string> = {
@@ -23,6 +24,8 @@ const skillIconPaths: Record<(typeof featuredSkills)[number], string> = {
   HTML5: siHtml5.path,
   CSS3: siCss.path,
   Git: siGit.path,
+  "VS Code": siAcode.path,
+  "Claude Code": siClaudecode.path,
 }
 
 export function SkillsSection() {
@@ -120,8 +123,6 @@ export function SkillsSection() {
             ))}
           </div>
         </Reveal>
-
-        <SectionSignal index="03" label="WORK" />
       </div>
     </section>
   )

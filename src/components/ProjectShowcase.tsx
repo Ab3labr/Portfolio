@@ -1,507 +1,1217 @@
-import { useEffect, useRef, useState } from "react";
-import vsyncImg from "../assets/projects/vsync-mockup.webp";
-import amplyImg from "../assets/projects/amply-mockup.webp";
-import vayoauraImg from "../assets/projects/vayoaura-mockup.webp";
-import nirvanicaImg from "../assets/projects/nirvanica-mockup.webp";
-import "./WorkCarousel.css";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react"
+import { projects } from "../data/projects"
+import "./WorkCarousel.css"
 
-interface ProjectItem {
-  index: number;
-  title: string;
-  tag: string;
-  desc: string;
-  image: string;
-  url: string;
+const TOTAL = projects.length
+const TOTAL_LABEL = String(TOTAL).padStart(2, "0")
+const LAST_INDEX = Math.max(TOTAL - 1, 0)
+
+const WHEEL_STEP_THRESHOLD = 24
+const WHEEL_GESTURE_GAP_MS = 150
+const WHEEL_QUIET_MS = 150
+const WHEEL_UNLOCK_POLL_MS = 70
+const SCROLL_SETTLE_MS = 140
+const DRAG_START_PX = 6
+const SWIPE_DECIDE_PX = 5
+const SPRING_STIFFNESS = 280
+const SPRING_DAMPING = 32
+const SPRING_SETTLE_POS = 0.0008
+const SPRING_SETTLE_VEL = 0.004
+
+type LayoutMode = "desktop" | "tablet" | "mobile"
+
+type Metrics = {
+  top: number
+  step: number
+  stepY: number
+  wordStep: number
+  mode: LayoutMode
 }
 
-const projects: ProjectItem[] = [
-  {
-    index: 1,
-    title: "Vsync",
-    tag: "Mobile app · UI/UX",
-    desc: "A college companion app: timetable, attendance and campus Wi-Fi in one place.",
-    image: vsyncImg,
-    url: "#",
-  },
-  {
-    index: 2,
-    title: "Amply",
-    tag: "Web app · Design & build",
-    desc: "Create a listening room in seconds and play music in sync across every connected device.",
-    image: amplyImg,
-    url: "#",
-  },
-  {
-    index: 3,
-    title: "Vayo Aura",
-    tag: "Website · UI/UX",
-    desc: "A travel site for exploring Southeast Asia, in English and Thai.",
-    image: vayoauraImg,
-    url: "#",
-  },
-  {
-    index: 4,
-    title: "Nirvanica",
-    tag: "Website · UI/UX",
-    desc: "A Wayanad retreat site covering stays, experiences, dining and gallery.",
-    image: nirvanicaImg,
-    url: "#",
-  },
-];
+type SpringState = {
+  pos: number
+  vel: number
+  target: number
+  settled: boolean
+}
 
-// Motion tuning constants
-const LERP_FACTOR = 0.12;
-const CURSOR_LERP_FACTOR = 0.2;
-const DWELL_EXPONENT = 1.8;
-const DESKTOP_TRAVEL_X_VW = 60;
-const DESKTOP_TRAVEL_Y_VH = 32;
-const DESKTOP_ROTATE_Z_DEG = 5;
-const DESKTOP_ROTATE_Y_DEG = 8;
-const SCALE_DROP = 0.06;
-const MOBILE_TRAVEL_X_VW = 45;
-const MOBILE_TRAVEL_Y_VH = 14;
-const MOBILE_ROTATE_Z_DEG = 5;
-const MOBILE_BREAKPOINT = 768;
+type MouseDragState = {
+  pointerId: number
+  startX: number
+  startY: number
+  originProgress: number
+  dragging: boolean
+  ignored: boolean
+  lastT: number
+  velocity: number
+}
+
+type TouchDragState = {
+  id: number
+  startX: number
+  startY: number
+  originProgress: number
+  originY: number
+  direction: "pending" | "claimed" | "ignore" | "exit"
+  lastT: number
+  velocity: number
+}
 
 function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
+  return Math.min(Math.max(value, min), max)
 }
 
-function padTwo(n: number): string {
-  return String(n).padStart(2, "0");
+function padTwo(value: number): string {
+  return String(value).padStart(2, "0")
+}
+
+function splitCategory(category?: string): [string, string] {
+  if (!category) return ["Project", ""]
+  const parts = category
+    .split("·")
+    .map((part) => part.trim())
+    .filter(Boolean)
+  if (parts.length <= 1) return [category.toUpperCase(), ""]
+  return [parts[0].toUpperCase(), parts.slice(1).join(" · ").toUpperCase()]
+}
+
+async function scrollInstantly(top: number) {
+  const behavior = "instant" as ScrollBehavior
+  window.scrollTo({ top, left: 0, behavior })
 }
 
 export function ProjectShowcase() {
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const cardRefs = useRef<(HTMLElement | null)[]>([]);
-  const cursorRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const reelRef = useRef<HTMLDivElement>(null)
+  const cardRefs = useRef<Array<HTMLElement | null>>([])
+  const wordRefs = useRef<Array<HTMLSpanElement | null>>([])
 
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [revealedImages, setRevealedImages] = useState<boolean[]>(() =>
-    projects.map(() => false)
-  );
-  const [visibleTexts, setVisibleTexts] = useState<boolean[]>(() =>
-    projects.map(() => false)
-  );
-  const [cursorHovered, setCursorHovered] = useState(false);
-  const [failedImages, setFailedImages] = useState<boolean[]>(() =>
-    projects.map(() => false)
-  );
-  const [mobileIndex, setMobileIndex] = useState(0);
-  const isAnimatingRef = useRef(false);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0)
+  const activeRef = useRef(0)
 
-  useEffect(() => {
-    console.log(
-      "Work carousel resolved image URLs:",
-      projects.map((p) => ({ title: p.title, image: p.image }))
-    );
-  }, []);
+  const springRef = useRef<SpringState>({
+    pos: 0,
+    vel: 0,
+    target: 0,
+    settled: true,
+  })
+  const rafRef = useRef(0)
+  const lastFrameRef = useRef(0)
+  const reducedMotionRef = useRef(false)
+  const metricsRef = useRef<Metrics>({
+    top: 0,
+    step: 1,
+    stepY: 420,
+    wordStep: 64,
+    mode: "desktop",
+  })
 
-  const revealedRef = useRef<boolean[]>(projects.map(() => false));
-  const textsRef = useRef<boolean[]>(projects.map(() => false));
-  const activeIndexRef = useRef(0);
-  const cursorTargetRef = useRef({ x: -100, y: -100, scale: 0.6 });
-  const cursorCurrentRef = useRef({ x: -100, y: -100, scale: 0.6 });
-  const cursorHoveredRef = useRef(false);
+  const syncGuardUntilRef = useRef(0)
+  const snapTimerRef = useRef(0)
 
-  useEffect(() => {
-    cursorHoveredRef.current = cursorHovered;
-    cursorTargetRef.current.scale = cursorHovered ? 1 : 0.6;
-  }, [cursorHovered]);
+  const wheelLockedRef = useRef(false)
+  const wheelAccumRef = useRef(0)
+  const wheelQuietAtRef = useRef(0)
+  const wheelUnlockTimerRef = useRef(0)
+  const wheelLastEventAtRef = useRef(0)
+  const wheelStartedOutsideRef = useRef(false)
 
-  const goToMobileSlide = (nextIndex: number) => {
-    if (nextIndex < 0 || nextIndex >= projects.length) return;
-    if (isAnimatingRef.current) return;
+  const draggingRef = useRef(false)
+  const suppressClickRef = useRef(false)
+  const suppressClickTimerRef = useRef(0)
 
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
+  const stopLoop = useCallback(() => {
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current)
+      rafRef.current = 0
+    }
+  }, [])
 
-    if (nextIndex > mobileIndex && nextIndex + 1 < projects.length) {
-      const preload = new Image();
-      preload.src = projects[nextIndex + 1].image;
+  const applyProgress = useCallback((progress: number) => {
+    const { stepY, wordStep } = metricsRef.current
+
+    cardRefs.current.forEach((card, index) => {
+      if (!card) return
+      const offset = index - progress
+      const abs = Math.abs(offset)
+      const scale = 1 - Math.min(abs, 2) * 0.08
+      const y = offset * stepY
+      const rotate = -0.8 + offset * 1.6
+      const opacity = clamp(
+        1 - Math.pow(Math.min(abs, 2.2), 1.15) * 0.36,
+        0.18,
+        1,
+      )
+
+      card.style.transform = `translate3d(-50%, calc(-50% + ${y.toFixed(2)}px), 0) scale(${scale.toFixed(4)}) rotate(${rotate.toFixed(3)}deg)`
+      card.style.opacity = opacity.toFixed(3)
+      card.style.zIndex = String(Math.round(100 - abs * 10))
+    })
+
+    wordRefs.current.forEach((word, index) => {
+      if (!word) return
+      const offset = index - progress
+      const abs = Math.abs(offset)
+      const y = offset * wordStep
+      const prominence = Math.pow(Math.max(0, 1 - abs / 2.4), 2.4)
+
+      word.style.transform = `translate3d(-50%, calc(-50% + ${y.toFixed(2)}px), 0)`
+      word.style.opacity = (0.03 + 0.095 * prominence).toFixed(3)
+    })
+  }, [])
+
+  const syncScrollToStep = useCallback((index: number) => {
+    const { top, step } = metricsRef.current
+    const targetY = Math.round(top + index * step)
+    if (Math.abs(window.scrollY - targetY) < 1) return
+    syncGuardUntilRef.current = performance.now() + 140
+    void scrollInstantly(targetY)
+  }, [])
+
+  const setActiveState = useCallback((next: number) => {
+    const clamped = clamp(next, 0, LAST_INDEX)
+    if (activeRef.current === clamped) return
+    activeRef.current = clamped
+    setActiveIndex(clamped)
+  }, [])
+
+  const startLoop = useCallback(() => {
+    const state = springRef.current
+
+    if (reducedMotionRef.current) {
+      state.pos = state.target
+      state.vel = 0
+      state.settled = true
+      stopLoop()
+      applyProgress(state.pos)
+      return
     }
 
-    setMobileIndex(nextIndex);
+    if (rafRef.current) return
 
-    if (!prefersReducedMotion) {
-      isAnimatingRef.current = true;
-      window.setTimeout(() => {
-        isAnimatingRef.current = false;
-      }, 500);
-    }
-  };
+    state.settled = false
+    lastFrameRef.current = performance.now()
 
-  useEffect(() => {
-    if (window.innerWidth <= MOBILE_BREAKPOINT) {
-      return;
-    }
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    if (prefersReducedMotion) {
-      setRevealedImages(projects.map(() => true));
-      setVisibleTexts(projects.map(() => true));
-      return;
-    }
+    const tick = (now: number) => {
+      const current = springRef.current
+      const dt = Math.min(Math.max((now - lastFrameRef.current) / 1000, 0), 0.032)
+      lastFrameRef.current = now
 
-    let rafId = 0;
-    let currentProgress = 0;
-    let targetProgress = 0;
+      const accel =
+        SPRING_STIFFNESS * (current.target - current.pos) -
+        SPRING_DAMPING * current.vel
+      current.vel += accel * dt
+      current.pos += current.vel * dt
 
-    const updateTargetProgress = () => {
-      const wrapper = wrapperRef.current;
-      if (!wrapper) return;
-      const rect = wrapper.getBoundingClientRect();
-      const scrollable = wrapper.offsetHeight - window.innerHeight;
-      if (scrollable <= 0) {
-        targetProgress = 0;
-        return;
-      }
-      const normalized = clamp(-rect.top / scrollable, 0, 1);
-      targetProgress = normalized * (projects.length - 1);
-    };
-
-    const tick = () => {
-      updateTargetProgress();
-      currentProgress += (targetProgress - currentProgress) * LERP_FACTOR;
-
-      const isMobile = window.innerWidth < MOBILE_BREAKPOINT;
-
-      let closestIndex = 0;
-      let closestDist = Infinity;
-
-      projects.forEach((_, i) => {
-        const card = cardRefs.current[i];
-        if (!card) return;
-
-        const p = clamp(currentProgress - i, -1.2, 1.2);
-        const absP = Math.abs(p);
-
-        if (absP < closestDist) {
-          closestDist = absP;
-          closestIndex = i;
-        }
-
-        const q = Math.sign(p) * Math.pow(absP, DWELL_EXPONENT);
-        const scale = 1 - SCALE_DROP * Math.min(Math.abs(q), 1);
-
-        if (isMobile) {
-          const tx = q * MOBILE_TRAVEL_X_VW;
-          const ty = -q * MOBILE_TRAVEL_Y_VH;
-          const rz = q * MOBILE_ROTATE_Z_DEG;
-          card.style.transform = `translate3d(calc(-50% + ${tx}vw), calc(-50% + ${ty}vh), 0) rotateZ(${rz}deg) scale(${scale})`;
-        } else {
-          const tx = q * DESKTOP_TRAVEL_X_VW;
-          const ty = -q * DESKTOP_TRAVEL_Y_VH;
-          const rz = q * DESKTOP_ROTATE_Z_DEG;
-          const ry = q * DESKTOP_ROTATE_Y_DEG;
-          card.style.transform = `translate3d(calc(-50% + ${tx}vw), calc(-50% + ${ty}vh), 0) rotateZ(${rz}deg) rotateY(${ry}deg) scale(${scale})`;
-        }
-
-        card.style.opacity = String(
-          clamp(1 - Math.pow(absP, 1.4) * 0.65, 0.25, 1)
-        );
-        card.style.zIndex = String(Math.round(100 - absP * 40));
-
-        if (absP < 0.7 && !revealedRef.current[i]) {
-          revealedRef.current[i] = true;
-          setRevealedImages([...revealedRef.current]);
-        }
-
-        const shouldShowText = absP < 0.35;
-        if (shouldShowText !== textsRef.current[i]) {
-          textsRef.current[i] = shouldShowText;
-          setVisibleTexts([...textsRef.current]);
-        }
-      });
-
-      if (closestIndex !== activeIndexRef.current) {
-        activeIndexRef.current = closestIndex;
-        setActiveIndex(closestIndex);
+      if (
+        Math.abs(current.target - current.pos) < SPRING_SETTLE_POS &&
+        Math.abs(current.vel) < SPRING_SETTLE_VEL
+      ) {
+        current.pos = current.target
+        current.vel = 0
+        current.settled = true
+        rafRef.current = 0
+        applyProgress(current.pos)
+        return
       }
 
-      if (cursorRef.current) {
-        const cur = cursorCurrentRef.current;
-        const tgt = cursorTargetRef.current;
-        cur.x += (tgt.x - cur.x) * CURSOR_LERP_FACTOR;
-        cur.y += (tgt.y - cur.y) * CURSOR_LERP_FACTOR;
-        cur.scale += (tgt.scale - cur.scale) * CURSOR_LERP_FACTOR;
-        cursorRef.current.style.transform = `translate3d(${cur.x}px, ${cur.y}px, 0) translate(-50%, -50%) scale(${cur.scale})`;
-        cursorRef.current.style.opacity = cursorHoveredRef.current ? "1" : "0";
+      applyProgress(current.pos)
+      rafRef.current = window.requestAnimationFrame(tick)
+    }
+
+    rafRef.current = window.requestAnimationFrame(tick)
+  }, [applyProgress, stopLoop])
+
+  const measure = useCallback(
+    (options?: { sync?: boolean }) => {
+      const track = trackRef.current
+      const stage = stageRef.current
+      const firstCard = cardRefs.current[0]
+      if (!track || !stage || !firstCard) return
+
+      const previous = metricsRef.current
+      const width = window.innerWidth
+      const mode: LayoutMode =
+        width < 768 ? "mobile" : width < 1024 ? "tablet" : "desktop"
+      const top = track.getBoundingClientRect().top + window.scrollY
+      const step = stage.offsetHeight || window.innerHeight
+      const cardHeight = firstCard.offsetHeight || 280
+      const cardCenter = firstCard.offsetTop || step / 2
+      const peek =
+        mode === "mobile"
+          ? clamp(step * 0.052, 24, 48)
+          : clamp(step * 0.08, 44, 84)
+      const stepY = Math.max(
+        cardHeight * 1.04,
+        step - peek - cardCenter + cardHeight / 2,
+      )
+      const wordElement = wordRefs.current[0]
+      const wordSize = wordElement
+        ? parseFloat(window.getComputedStyle(wordElement).fontSize) || 120
+        : 120
+      const wordStep = wordSize * (mode === "mobile" ? 0.5 : 0.6)
+
+      const previousLastY = previous.top + LAST_INDEX * previous.step
+      const scrollY = window.scrollY
+      const wasInRange = scrollY >= previous.top - 1 && scrollY <= previousLastY + 1
+
+      metricsRef.current = { top, step, stepY, wordStep, mode }
+
+      if (options?.sync && wasInRange) {
+        const targetY = Math.round(top + activeRef.current * step)
+        if (Math.abs(window.scrollY - targetY) >= 1) {
+          syncGuardUntilRef.current = performance.now() + 140
+          void scrollInstantly(targetY)
+        }
       }
 
-      rafId = requestAnimationFrame(tick);
-    };
+      applyProgress(springRef.current.pos)
+    },
+    [applyProgress],
+  )
 
-    const handleMouseMove = (e: MouseEvent) => {
-      cursorTargetRef.current.x = e.clientX;
-      cursorTargetRef.current.y = e.clientY;
-    };
+  const goToStep = useCallback(
+    (next: number, options?: { syncScroll?: boolean }) => {
+      const clamped = clamp(next, 0, LAST_INDEX)
+      const state = springRef.current
 
-    window.addEventListener("mousemove", handleMouseMove, { passive: true });
-    rafId = requestAnimationFrame(tick);
+      setActiveState(clamped)
+      state.target = clamped
 
+      if (reducedMotionRef.current) {
+        state.pos = clamped
+        state.vel = 0
+        state.settled = true
+        stopLoop()
+        applyProgress(clamped)
+      } else {
+        if (Math.abs(state.vel) > 4) state.vel = Math.sign(state.vel) * 4
+        startLoop()
+      }
+
+      if (options?.syncScroll !== false) syncScrollToStep(clamped)
+    },
+    [applyProgress, setActiveState, startLoop, stopLoop, syncScrollToStep],
+  )
+
+  const scheduleWheelUnlock = useCallback(() => {
+    window.clearTimeout(wheelUnlockTimerRef.current)
+
+    const tryUnlock = () => {
+      const now = performance.now()
+      const quietFor = now - wheelQuietAtRef.current
+
+      if (quietFor < WHEEL_QUIET_MS) {
+        wheelUnlockTimerRef.current = window.setTimeout(
+          tryUnlock,
+          WHEEL_QUIET_MS - quietFor + 20,
+        )
+        return
+      }
+
+      if (!springRef.current.settled) {
+        wheelUnlockTimerRef.current = window.setTimeout(
+          tryUnlock,
+          WHEEL_UNLOCK_POLL_MS,
+        )
+        return
+      }
+
+      wheelLockedRef.current = false
+      wheelAccumRef.current = 0
+      wheelStartedOutsideRef.current = false
+    }
+
+    wheelUnlockTimerRef.current = window.setTimeout(
+      tryUnlock,
+      WHEEL_QUIET_MS + 20,
+    )
+  }, [])
+
+  // Initial layout before first paint: place every stack item without a flash.
+  useLayoutEffect(() => {
+    reducedMotionRef.current = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches
+    measure()
+
+    const state = springRef.current
+    const { top, step } = metricsRef.current
+    const scrollY = window.scrollY
+    const lastY = top + LAST_INDEX * step
+    let initial = 0
+
+    if (scrollY > lastY + 1) {
+      initial = LAST_INDEX
+    } else if (scrollY >= top - 1) {
+      initial = clamp(Math.round((scrollY - top) / Math.max(step, 1)), 0, LAST_INDEX)
+    }
+
+    state.pos = initial
+    state.target = initial
+    state.vel = 0
+    state.settled = true
+    activeRef.current = initial
+    setActiveIndex(initial)
+    applyProgress(initial)
+
+    if (initial !== 0 && scrollY <= lastY + 1) syncScrollToStep(initial)
+  }, [applyProgress, measure, syncScrollToStep])
+
+  useEffect(() => {
+    const stage = stageRef.current
+    const reel = reelRef.current
+    const track = trackRef.current
+    if (!stage || !reel || !track) return
+
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
+
+    const handleMotionChange = () => {
+      reducedMotionRef.current = motionQuery.matches
+      const state = springRef.current
+      if (motionQuery.matches) {
+        state.pos = state.target
+        state.vel = 0
+        state.settled = true
+        stopLoop()
+        applyProgress(state.pos)
+      }
+    }
+
+    motionQuery.addEventListener("change", handleMotionChange)
+
+    const armClickSuppression = () => {
+      suppressClickRef.current = true
+      window.clearTimeout(suppressClickTimerRef.current)
+      suppressClickTimerRef.current = window.setTimeout(() => {
+        suppressClickRef.current = false
+      }, 140)
+    }
+
+    const releaseDrag = (
+      velocity: number,
+      cancelled: boolean,
+      originProgress: number,
+    ) => {
+      draggingRef.current = false
+      stage.classList.remove("is-dragging")
+      armClickSuppression()
+
+      const state = springRef.current
+      const carry =
+        cancelled || velocity === 0 ? 0 : clamp(velocity, -3.5, 3.5)
+      const moved = state.pos - originProgress
+      const nudge =
+        !cancelled && Math.abs(moved) > 0.14 ? Math.sign(moved) * 0.18 : 0
+      const target = clamp(
+        Math.round(state.pos + carry * 0.14 + nudge),
+        0,
+        LAST_INDEX,
+      )
+
+      state.vel = carry
+      state.target = target
+      setActiveState(target)
+      startLoop()
+      syncScrollToStep(target)
+    }
+
+    // ---------------------------------------------------------------- wheel
+    const handleWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return
+
+      const now = performance.now()
+      const metrics = metricsRef.current
+      const scrollY = window.scrollY
+      const lastStepY = metrics.top + LAST_INDEX * metrics.step
+      const inPinnedRange =
+        scrollY >= metrics.top - 1 && scrollY <= lastStepY + 1
+
+      if (now - wheelLastEventAtRef.current > WHEEL_GESTURE_GAP_MS) {
+        wheelStartedOutsideRef.current = false
+        wheelAccumRef.current = 0
+      }
+      wheelLastEventAtRef.current = now
+
+      if (!inPinnedRange) {
+        wheelStartedOutsideRef.current = true
+        wheelAccumRef.current = 0
+        return
+      }
+
+      const unit =
+        event.deltaMode === 1
+          ? 16
+          : event.deltaMode === 2
+            ? window.innerHeight
+            : 1
+      const deltaY = event.deltaY * unit
+      const direction = Math.sign(deltaY)
+      if (direction === 0) return
+
+      // The gesture that scrolled the page into this section keeps delivering
+      // momentum; absorb it so the section settles on project one.
+      if (wheelStartedOutsideRef.current) {
+        event.preventDefault()
+        wheelLockedRef.current = true
+        wheelQuietAtRef.current = now
+        wheelAccumRef.current = 0
+        scheduleWheelUnlock()
+        return
+      }
+
+      if (wheelLockedRef.current) {
+        event.preventDefault()
+        wheelQuietAtRef.current = now
+        scheduleWheelUnlock()
+        return
+      }
+
+      const atStart = activeRef.current <= 0 && direction < 0
+      const atEnd = activeRef.current >= LAST_INDEX && direction > 0
+      if (atStart || atEnd) {
+        // Release the page: up from the first project returns to the Hero,
+        // down from the last continues into Help.
+        wheelAccumRef.current = 0
+        return
+      }
+
+      event.preventDefault()
+
+      if (Math.sign(wheelAccumRef.current) !== direction) {
+        wheelAccumRef.current = 0
+      }
+      wheelAccumRef.current += deltaY
+      if (Math.abs(wheelAccumRef.current) < WHEEL_STEP_THRESHOLD) return
+
+      wheelAccumRef.current = 0
+      wheelLockedRef.current = true
+      wheelQuietAtRef.current = now
+      scheduleWheelUnlock()
+      goToStep(activeRef.current + direction)
+    }
+
+    window.addEventListener("wheel", handleWheel, { passive: false })
+
+    // --------------------------------------------------------------- scroll
+    const snapToNearest = () => {
+      const metrics = metricsRef.current
+      const scrollY = window.scrollY
+      const lastStepY = metrics.top + LAST_INDEX * metrics.step
+      if (scrollY < metrics.top - 0.5 || scrollY > lastStepY + 0.5) return
+      if (draggingRef.current) return
+
+      const raw = clamp(
+        (scrollY - metrics.top) / Math.max(metrics.step, 1),
+        0,
+        LAST_INDEX,
+      )
+      const nearest = clamp(Math.round(raw), 0, LAST_INDEX)
+      const state = springRef.current
+
+      state.vel = 0
+      state.target = nearest
+      setActiveState(nearest)
+      syncScrollToStep(nearest)
+      startLoop()
+    }
+
+    const scheduleSnap = () => {
+      window.clearTimeout(snapTimerRef.current)
+      snapTimerRef.current = window.setTimeout(snapToNearest, SCROLL_SETTLE_MS)
+    }
+
+    const handleScroll = () => {
+      const metrics = metricsRef.current
+      const scrollY = window.scrollY
+      const lastStepY = metrics.top + LAST_INDEX * metrics.step
+      const inTravel = scrollY >= metrics.top - 1 && scrollY <= lastStepY + 1
+      const now = performance.now()
+
+      if (now < syncGuardUntilRef.current) return
+
+      if (!inTravel) {
+        // Outside the pinned travel: the page is in the Hero or in Help.
+        if (scrollY < metrics.top - 1) {
+          const state = springRef.current
+          if (activeRef.current !== 0 || Math.abs(state.pos - 0) > 0.001) {
+            setActiveState(0)
+            state.pos = 0
+            state.vel = 0
+            state.target = 0
+            state.settled = true
+            stopLoop()
+            applyProgress(0)
+          }
+        } else if (scrollY > lastStepY + 1) {
+          const state = springRef.current
+          if (activeRef.current !== LAST_INDEX) {
+            setActiveState(LAST_INDEX)
+            state.pos = LAST_INDEX
+            state.vel = 0
+            state.target = LAST_INDEX
+            state.settled = true
+            stopLoop()
+            applyProgress(LAST_INDEX)
+          }
+        }
+        return
+      }
+
+      // Native scroll inside the pinned range (scrollbar, keyboard, assistive
+      // tech) scrubs the stack continuously, then settles on the nearest step.
+      const raw = clamp(
+        (scrollY - metrics.top) / Math.max(metrics.step, 1),
+        0,
+        LAST_INDEX,
+      )
+      const state = springRef.current
+      stopLoop()
+      state.pos = raw
+      state.vel = 0
+      state.target = raw
+      state.settled = true
+      applyProgress(raw)
+      setActiveState(Math.round(raw))
+      scheduleSnap()
+    }
+
+    window.addEventListener("scroll", handleScroll, { passive: true })
+
+    // --------------------------------------------------------------- resize
+    let resizeRaf = 0
+    const handleResize = () => {
+      if (resizeRaf) return
+      resizeRaf = window.requestAnimationFrame(() => {
+        resizeRaf = 0
+        window.clearTimeout(snapTimerRef.current)
+        measure({ sync: true })
+      })
+    }
+
+    window.addEventListener("resize", handleResize)
+    const resizeObserver = new ResizeObserver(handleResize)
+    resizeObserver.observe(stage)
+    resizeObserver.observe(track)
+
+    // ------------------------------------------------------- mouse pointer drag
+    let mouseDrag: MouseDragState | null = null
+
+    const handleReelClickCapture = (event: MouseEvent) => {
+      if (!suppressClickRef.current) return
+      event.preventDefault()
+      event.stopPropagation()
+      suppressClickRef.current = false
+    }
+
+    reel.addEventListener("click", handleReelClickCapture, true)
+    const preventNativeDrag = (event: DragEvent) => event.preventDefault()
+    reel.addEventListener("dragstart", preventNativeDrag)
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || event.button !== 0) return
+      if (draggingRef.current) return
+      mouseDrag = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        originProgress: springRef.current.pos,
+        dragging: false,
+        ignored: false,
+        lastT: performance.now(),
+        velocity: 0,
+      }
+    }
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!mouseDrag || event.pointerId !== mouseDrag.pointerId) return
+      if (mouseDrag.ignored) return
+
+      const dx = event.clientX - mouseDrag.startX
+      const dy = event.clientY - mouseDrag.startY
+
+      if (!mouseDrag.dragging) {
+        if (Math.abs(dx) < DRAG_START_PX && Math.abs(dy) < DRAG_START_PX) return
+        if (Math.abs(dx) > Math.abs(dy)) {
+          mouseDrag.ignored = true
+          return
+        }
+        mouseDrag.dragging = true
+        mouseDrag.originProgress = springRef.current.pos
+        mouseDrag.startY = event.clientY
+        mouseDrag.lastT = performance.now()
+        mouseDrag.velocity = 0
+        draggingRef.current = true
+        stage.classList.add("is-dragging")
+        try {
+          reel.setPointerCapture(mouseDrag.pointerId)
+        } catch {
+          // ignore unsupported capture
+        }
+        stopLoop()
+      }
+
+      event.preventDefault()
+
+      const now = performance.now()
+      const dt = Math.max((now - mouseDrag.lastT) / 1000, 0.001)
+      const metrics = metricsRef.current
+      const state = springRef.current
+      const previous = state.pos
+      const next = clamp(
+        mouseDrag.originProgress - (event.clientY - mouseDrag.startY) / metrics.stepY,
+        -0.06,
+        LAST_INDEX + 0.06,
+      )
+
+      mouseDrag.velocity = mouseDrag.velocity * 0.65 + ((next - previous) / dt) * 0.35
+      mouseDrag.lastT = now
+
+      state.pos = next
+      state.target = next
+      state.vel = 0
+      applyProgress(next)
+      setActiveState(Math.round(next))
+    }
+
+    const finishMouseDrag = (event: PointerEvent) => {
+      if (!mouseDrag || event.pointerId !== mouseDrag.pointerId) return
+      const drag = mouseDrag
+      mouseDrag = null
+      if (!drag.dragging) return
+
+      try {
+        if (reel.hasPointerCapture(drag.pointerId)) {
+          reel.releasePointerCapture(drag.pointerId)
+        }
+      } catch {
+        // ignore
+      }
+
+      const now = performance.now()
+      const velocity =
+        event.type === "pointercancel" || now - drag.lastT > 120
+          ? 0
+          : drag.velocity
+      releaseDrag(
+        velocity,
+        event.type === "pointercancel",
+        drag.originProgress,
+      )
+    }
+
+    reel.addEventListener("pointerdown", handlePointerDown)
+    window.addEventListener("pointermove", handlePointerMove, { passive: false })
+    window.addEventListener("pointerup", finishMouseDrag)
+    window.addEventListener("pointercancel", finishMouseDrag)
+
+    // ------------------------------------------------------------- touch swipe
+    let touchDrag: TouchDragState | null = null
+
+    const findTouch = (list: TouchList, id: number) => {
+      for (let i = 0; i < list.length; i += 1) {
+        const item = list.item(i)
+        if (item && item.identifier === id) return item
+      }
+      return null
+    }
+
+    const handleTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 1) {
+        touchDrag = null
+        return
+      }
+
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest("button, .projects-info-link")) {
+        touchDrag = null
+        return
+      }
+
+      const metrics = metricsRef.current
+      const scrollY = window.scrollY
+      const lastStepY = metrics.top + LAST_INDEX * metrics.step
+      if (scrollY < metrics.top - 1 || scrollY > lastStepY + 1) {
+        touchDrag = null
+        return
+      }
+
+      const touch = event.touches.item(0)
+      if (!touch) return
+      touchDrag = {
+        id: touch.identifier,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        originProgress: springRef.current.pos,
+        originY: touch.clientY,
+        direction: "pending",
+        lastT: performance.now(),
+        velocity: 0,
+      }
+    }
+
+    const handleTouchMove = (event: TouchEvent) => {
+      if (!touchDrag) return
+      const touch = findTouch(event.touches, touchDrag.id)
+      if (!touch) return
+
+      const dy = touch.clientY - touchDrag.startY
+      const dx = touch.clientX - touchDrag.startX
+
+      if (touchDrag.direction === "ignore" || touchDrag.direction === "exit") {
+        return
+      }
+
+      if (touchDrag.direction === "pending") {
+        if (Math.abs(dy) < SWIPE_DECIDE_PX && Math.abs(dx) < SWIPE_DECIDE_PX) {
+          const outward =
+            (dy > 0 && activeRef.current <= 0) ||
+            (dy < 0 && activeRef.current >= LAST_INDEX)
+          if (!outward && event.cancelable) event.preventDefault()
+          return
+        }
+
+        if (Math.abs(dx) > Math.abs(dy)) {
+          touchDrag.direction = "ignore"
+          return
+        }
+
+        const movingUp = dy < 0
+        if (
+          (movingUp && activeRef.current >= LAST_INDEX) ||
+          (!movingUp && activeRef.current <= 0)
+        ) {
+          // Swiping outward at either end hands control back to the page.
+          touchDrag.direction = "exit"
+          return
+        }
+
+        touchDrag.direction = "claimed"
+        touchDrag.originProgress = springRef.current.pos
+        touchDrag.originY = touch.clientY
+        touchDrag.lastT = performance.now()
+        touchDrag.velocity = 0
+        draggingRef.current = true
+        stopLoop()
+      }
+
+      if (touchDrag.direction !== "claimed") return
+      if (event.cancelable) event.preventDefault()
+
+      const now = performance.now()
+      const dt = Math.max((now - touchDrag.lastT) / 1000, 0.001)
+      const metrics = metricsRef.current
+      const state = springRef.current
+      const previous = state.pos
+      const next = clamp(
+        touchDrag.originProgress - (touch.clientY - touchDrag.originY) / metrics.stepY,
+        -0.06,
+        LAST_INDEX + 0.06,
+      )
+
+      touchDrag.velocity = touchDrag.velocity * 0.65 + ((next - previous) / dt) * 0.35
+      touchDrag.lastT = now
+
+      state.pos = next
+      state.target = next
+      state.vel = 0
+      applyProgress(next)
+      setActiveState(Math.round(next))
+    }
+
+    const finishTouchDrag = (event: TouchEvent) => {
+      if (!touchDrag) return
+      const drag = touchDrag
+      touchDrag = null
+      if (drag.direction !== "claimed") return
+
+      if (event.cancelable) event.preventDefault()
+      const now = performance.now()
+      const velocity =
+        event.type === "touchcancel" || now - drag.lastT > 120 ? 0 : drag.velocity
+      releaseDrag(velocity, event.type === "touchcancel", drag.originProgress)
+    }
+
+    stage.addEventListener("touchstart", handleTouchStart, { passive: true })
+    stage.addEventListener("touchmove", handleTouchMove, { passive: false })
+    stage.addEventListener("touchend", finishTouchDrag, { passive: false })
+    stage.addEventListener("touchcancel", finishTouchDrag, { passive: false })
+
+    // --------------------------------------------------------------- cleanup
     return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener("mousemove", handleMouseMove);
-    };
-  }, []);
+      motionQuery.removeEventListener("change", handleMotionChange)
+      window.removeEventListener("wheel", handleWheel)
+      window.removeEventListener("scroll", handleScroll)
+      window.removeEventListener("resize", handleResize)
+      window.clearTimeout(snapTimerRef.current)
+      window.clearTimeout(wheelUnlockTimerRef.current)
+      window.clearTimeout(suppressClickTimerRef.current)
+      if (resizeRaf) window.cancelAnimationFrame(resizeRaf)
+      resizeObserver.disconnect()
+      stopLoop()
 
-  const totalFormatted = padTwo(projects.length);
+      reel.removeEventListener("click", handleReelClickCapture, true)
+      reel.removeEventListener("dragstart", preventNativeDrag)
+      reel.removeEventListener("pointerdown", handlePointerDown)
+      window.removeEventListener("pointermove", handlePointerMove)
+      window.removeEventListener("pointerup", finishMouseDrag)
+      window.removeEventListener("pointercancel", finishMouseDrag)
+
+      stage.removeEventListener("touchstart", handleTouchStart)
+      stage.removeEventListener("touchmove", handleTouchMove)
+      stage.removeEventListener("touchend", finishTouchDrag)
+      stage.removeEventListener("touchcancel", finishTouchDrag)
+
+      draggingRef.current = false
+      touchDrag = null
+      mouseDrag = null
+    }
+  }, [
+    applyProgress,
+    goToStep,
+    measure,
+    scheduleWheelUnlock,
+    setActiveState,
+    startLoop,
+    stopLoop,
+    syncScrollToStep,
+  ])
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest("input, textarea, select, [contenteditable='true']")) return
+
+    let next: number | null = null
+    switch (event.key) {
+      case "ArrowDown":
+      case "PageDown":
+        next = activeRef.current + 1
+        break
+      case "ArrowUp":
+      case "PageUp":
+        next = activeRef.current - 1
+        break
+      case "Home":
+        next = 0
+        break
+      case "End":
+        next = LAST_INDEX
+        break
+      default:
+        return
+    }
+
+    if (next === null) return
+    const clamped = clamp(next, 0, LAST_INDEX)
+    if (clamped === activeRef.current) return
+    event.preventDefault()
+    goToStep(clamped)
+  }
+
+  const currentProject = projects[Math.min(activeIndex, TOTAL - 1)]!
 
   return (
-    <section id="work" className="work-section" aria-labelledby="work-heading">
-      <header className="work-header">
-        <h2 id="work-heading" className="work-header-title">
-          A few things I&apos;ve built.
-        </h2>
-        <p className="work-header-desc">
-          Selected projects exploring products, interfaces, and digital
-          experiences.
-        </p>
-      </header>
-
+    <section
+      id="work"
+      ref={sectionRef}
+      className="projects"
+      aria-labelledby="projects-heading"
+      onKeyDown={handleKeyDown}
+    >
       <div
-        ref={wrapperRef}
-        className="work-carousel-wrapper"
-        style={{ height: `${(projects.length + 1) * 100}vh` }}
+        ref={trackRef}
+        className="projects-track"
+        style={{ height: `${Math.max(TOTAL, 1) * 100}svh` }}
       >
-        <div className="work-carousel-stage">
-          <div className="work-carousel-stage-labels" aria-live="polite">
-            <span
-              key={`left-${activeIndex}`}
-              className="work-carousel-stage-label-item"
-            >
-              SELECTED PROJECT / {padTwo(projects[activeIndex].index)}
-            </span>
-            <span
-              key={`right-${activeIndex}`}
-              className="work-carousel-stage-label-item"
-            >
-              {padTwo(projects[activeIndex].index)} / {totalFormatted}
-            </span>
+        <div
+          ref={stageRef}
+          className="projects-stage"
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="Selected projects"
+        >
+          <h2 id="projects-heading" className="projects-sr">
+            Selected work
+          </h2>
+
+          <div className="projects-words" aria-hidden="true">
+            {projects.map((project, index) => (
+              <span
+                key={project.slug}
+                ref={(element) => {
+                  wordRefs.current[index] = element
+                }}
+                className="projects-word"
+              >
+                {project.title}
+              </span>
+            ))}
           </div>
 
-          {projects.map((project, i) => {
-            const isActive = i === activeIndex;
-            const cardClasses = [
-              "work-carousel-card",
-              !isActive ? "is-inactive" : "",
-              revealedImages[i] ? "is-image-revealed" : "",
-              visibleTexts[i] ? "is-text-visible" : "",
-            ]
-              .filter(Boolean)
-              .join(" ");
+          <div className="projects-edges" aria-hidden="true" />
 
-            return (
-              <article
-                key={project.title}
-                ref={(el) => {
-                  cardRefs.current[i] = el;
-                }}
-                className={cardClasses}
-                aria-hidden={!isActive}
-              >
-                <a
-                  href={project.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`Explore ${project.title}`}
-                  className="work-carousel-media-link"
-                  tabIndex={isActive ? 0 : -1}
-                  onMouseEnter={() => {
-                    if (isActive) setCursorHovered(true);
-                  }}
-                  onMouseLeave={() => setCursorHovered(false)}
-                >
-                  {failedImages[i] ? (
-                    <div className="work-carousel-image-fallback">
-                      {project.title}
-                    </div>
-                  ) : (
-                    <img
-                      src={project.image}
-                      alt={project.title}
-                      loading={i === 0 ? "eager" : "lazy"}
-                      fetchPriority={i === 0 ? "high" : undefined}
-                      className="work-carousel-image"
-                      onError={() => {
-                        setFailedImages((prev) => {
-                          const next = [...prev];
-                          next[i] = true;
-                          return next;
-                        });
-                      }}
-                    />
-                  )}
-                  <span className="work-carousel-touch-chip" aria-hidden="true">
-                    Explore ↗
-                  </span>
-                </a>
+          <div className="projects-topbar">
+            <p className="projects-eyebrow projects-meta">Selected work</p>
+            <p className="projects-counter projects-meta" aria-hidden="true">
+              <span className="projects-counter-current">
+                {padTwo(activeIndex + 1)}
+              </span>
+              <span className="projects-counter-sep">/</span>
+              <span className="projects-counter-total">{TOTAL_LABEL}</span>
+            </p>
+          </div>
 
-                <div className="work-carousel-bottom-row">
-                  <div className="work-carousel-bottom-left">
-                    <h3 className="work-carousel-title">{project.title}</h3>
-                    <span className="work-carousel-tag">{project.tag}</span>
-                  </div>
+          <div ref={reelRef} className="projects-reel">
+            {projects.map((project, index) => {
+              const isActive = index === activeIndex
+              const [primaryTag, secondaryTag] = splitCategory(project.category)
 
-                  <div className="work-carousel-bottom-right">
-                    <p className="work-carousel-desc">{project.desc}</p>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </div>
-
-      <div
-        ref={cursorRef}
-        className="work-carousel-cursor-pill"
-        aria-hidden="true"
-      >
-        Explore
-      </div>
-
-      <div className="work-mobile-stage">
-        <div
-          className="work-mobile-viewport"
-          onTouchStart={(e) => {
-            const touch = e.touches[0];
-            touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-          }}
-          onTouchEnd={(e) => {
-            if (!touchStartRef.current) return;
-            const touch = e.changedTouches[0];
-            const dx = touch.clientX - touchStartRef.current.x;
-            const dy = touch.clientY - touchStartRef.current.y;
-            touchStartRef.current = null;
-            if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
-              if (dx < 0) {
-                goToMobileSlide(mobileIndex + 1);
-              } else {
-                goToMobileSlide(mobileIndex - 1);
-              }
-            }
-          }}
-        >
-          <div
-            className="work-mobile-track"
-            style={{ transform: `translateX(-${mobileIndex * 100}%)` }}
-          >
-            {projects.map((project, i) => {
-              const isCurrent = i === mobileIndex;
               return (
-                <div
-                  key={project.title}
-                  className="work-mobile-slide"
-                  aria-hidden={!isCurrent}
+                <article
+                  key={project.slug}
+                  ref={(element) => {
+                    cardRefs.current[index] = element
+                  }}
+                  className={`projects-card${isActive ? " is-active" : ""}`}
+                  aria-hidden={!isActive}
+                  inert={!isActive}
+                  data-project={project.slug}
                 >
-                  <article className="work-mobile-card">
-                    <div className="work-mobile-label">
-                      SELECTED PROJECT / {padTwo(project.index)}
-                    </div>
-
-                    <a
-                      href={project.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Explore ${project.title}`}
-                      className="work-mobile-media-link"
-                      tabIndex={isCurrent ? 0 : -1}
+                  <span
+                    className="projects-bracket projects-bracket--tl"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="projects-bracket projects-bracket--br"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="projects-card-tag projects-card-tag--tl projects-meta"
+                    aria-hidden="true"
+                  >
+                    {primaryTag}
+                  </span>
+                  {secondaryTag ? (
+                    <span
+                      className="projects-card-tag projects-card-tag--br projects-meta"
+                      aria-hidden="true"
                     >
-                      {failedImages[i] ? (
-                        <div className="work-carousel-image-fallback">
-                          {project.title}
-                        </div>
-                      ) : (
-                        <img
-                          src={project.image}
-                          alt={project.title}
-                          loading={i < 2 ? "eager" : "lazy"}
-                          className="work-mobile-image"
-                          onError={() => {
-                            setFailedImages((prev) => {
-                              const next = [...prev];
-                              next[i] = true;
-                              return next;
-                            });
-                          }}
-                        />
-                      )}
-                      <span className="work-mobile-chip" aria-hidden="true">
-                        Explore ↗
-                      </span>
-                    </a>
+                      {secondaryTag}
+                    </span>
+                  ) : null}
 
-                    <div className="work-mobile-body">
-                      <h3 className="work-mobile-title">{project.title}</h3>
-                      <span className="work-mobile-tag">{project.tag}</span>
-                      <p className="work-mobile-desc">{project.desc}</p>
-                    </div>
-                  </article>
-                </div>
-              );
+                  <CardMedia project={project} index={index} />
+                </article>
+              )
             })}
           </div>
-        </div>
 
-        <div className="work-mobile-controls">
-          <button
-            type="button"
-            aria-label="Previous project"
-            className={`work-mobile-arrow${
-              mobileIndex === 0 ? " is-hidden" : ""
-            }`}
-            onClick={() => goToMobileSlide(mobileIndex - 1)}
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="15 18 9 12 15 6" />
-            </svg>
-          </button>
+          <div className="projects-detail">
+            <div className="projects-info" aria-label="Project information">
+              {projects.map((project, index) => {
+                const isActive = index === activeIndex
+                const stateClass = isActive
+                  ? " is-active"
+                  : index < activeIndex
+                    ? " is-before"
+                    : " is-after"
+                const metaLine = [project.date, project.status]
+                  .filter(Boolean)
+                  .join(" · ")
 
-          <span className="work-mobile-counter" aria-live="polite">
-            {padTwo(projects[mobileIndex].index)} / {totalFormatted}
-          </span>
+                return (
+                  <article
+                    key={project.slug}
+                    className={`projects-info-item${stateClass}`}
+                    aria-hidden={!isActive}
+                    inert={!isActive}
+                  >
+                    <p className="projects-info-kicker projects-meta">
+                      {project.id} — {project.category ?? "Project"}
+                    </p>
+                    <h3 className="projects-info-title">{project.title}</h3>
+                    <p className="projects-info-desc">{project.description}</p>
+                    {metaLine ? (
+                      <p className="projects-info-date projects-meta">
+                        {metaLine}
+                      </p>
+                    ) : null}
+                    {project.link ? (
+                      <a
+                        className="projects-info-link projects-meta"
+                        href={project.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        tabIndex={isActive ? 0 : -1}
+                      >
+                        <span>Open project</span>
+                        <svg
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4.5 11.5 11.5 4.5M6 4.5h5.5V10" />
+                        </svg>
+                      </a>
+                    ) : null}
+                  </article>
+                )
+              })}
+            </div>
 
-          <button
-            type="button"
-            aria-label="Next project"
-            className={`work-mobile-arrow${
-              mobileIndex === projects.length - 1 ? " is-hidden" : ""
-            }`}
-            onClick={() => goToMobileSlide(mobileIndex + 1)}
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="9 18 15 12 9 6" />
-            </svg>
-          </button>
+            <div className="projects-controls">
+              <button
+                type="button"
+                className="projects-arrow"
+                onClick={() => goToStep(activeIndex - 1)}
+                disabled={activeIndex <= 0}
+                aria-label="Previous project"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9.5 3.5 5 8l4.5 4.5" />
+                </svg>
+                <span>Prev</span>
+              </button>
+              <button
+                type="button"
+                className="projects-arrow"
+                onClick={() => goToStep(activeIndex + 1)}
+                disabled={activeIndex >= LAST_INDEX}
+                aria-label="Next project"
+              >
+                <span>Next</span>
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6.5 3.5 11 8l-4.5 4.5" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <nav className="projects-index" aria-label="Project index">
+            <ol className="projects-index-list">
+              {projects.map((project, index) => {
+                const isActive = index === activeIndex
+                return (
+                  <li key={project.slug}>
+                    <button
+                      type="button"
+                      className={`projects-index-item${isActive ? " is-active" : ""}`}
+                      aria-current={isActive ? "true" : undefined}
+                      onClick={() => goToStep(index)}
+                    >
+                      <span className="projects-index-name">{project.title}</span>
+                      <span className="projects-index-tail" aria-hidden="true">
+                        <span className="projects-index-type">
+                          {splitCategory(project.category)[0]}
+                        </span>
+                        <span className="projects-index-bars" />
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+          </nav>
+
+          <p className="projects-sr" aria-live="polite" aria-atomic="true">
+            {`Project ${currentProject.id} of ${TOTAL_LABEL}: ${currentProject.title}, ${currentProject.category ?? "Project"}`}
+          </p>
         </div>
       </div>
     </section>
-  );
+  )
 }
 
-export default ProjectShowcase;
+type CardMediaProps = {
+  project: (typeof projects)[number]
+  index: number
+}
+
+function CardMedia({ project, index }: CardMediaProps) {
+  const image = project.image ? (
+    <img
+      className="projects-card-image"
+      src={project.image.src}
+      alt={project.image.alt || `${project.title} project preview`}
+      draggable={false}
+      loading="eager"
+      decoding="async"
+      fetchPriority={index === 0 ? "high" : "auto"}
+    />
+  ) : (
+    <span className="projects-card-fallback" aria-hidden="true">
+      {project.title}
+    </span>
+  )
+
+  if (!project.link) {
+    return (
+      <span className="projects-card-media" aria-label={`${project.title} preview`}>
+        {image}
+      </span>
+    )
+  }
+
+  return (
+    <a
+      className="projects-card-link"
+      href={project.link}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open ${project.title} project (opens in a new tab)`}
+      draggable={false}
+    >
+      <span className="projects-card-media">
+        {image}
+        <span className="projects-card-open" aria-hidden="true">
+          <span className="projects-card-open-label projects-meta">
+            Open project
+          </span>
+          <svg
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4.5 11.5 11.5 4.5M6 4.5h5.5V10" />
+          </svg>
+        </span>
+      </span>
+    </a>
+  )
+}
+
+export default ProjectShowcase

@@ -1,6 +1,5 @@
 export const navigationItems = [
   { label: "HOME", hash: "#top" },
-  { label: "ABOUT", hash: "#about" },
   { label: "WORK", hash: "#work" },
   { label: "CONTACT", hash: "#contact" },
 ] as const

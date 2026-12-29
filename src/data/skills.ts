@@ -12,15 +12,17 @@ export const skillCategories = [
   },
   {
     title: "Development",
-    skills: ["HTML", "CSS", "JavaScript", "TypeScript", "React"],
-  },
-  {
-    title: "Engineering",
-    skills: ["Digital logic", "Electronics fundamentals"],
+    skills: [
+      "HTML",
+      "CSS",
+      "JavaScript",
+      "TypeScript",
+      "React",
+    ],
   },
   {
     title: "Tools",
-    skills: ["Figma", "VS Code"],
+    skills: ["Figma", "VS Code", "Claude Code"],
   },
 ] as const
 
@@ -33,4 +35,6 @@ export const featuredSkills = [
   "HTML5",
   "CSS3",
   "Git",
+  "VS Code",
+  "Claude Code",
 ] as const

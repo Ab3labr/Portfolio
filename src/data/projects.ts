@@ -13,6 +13,9 @@ export type Project = {
   mediaType?: "placeholder" | "image" | "video"
   composition: "centered" | "wide" | "editorial" | "atmospheric"
   link?: string
+  category?: string
+  date?: string
+  status?: string
 }
 
 export type ProjectMedia = {
@@ -41,6 +44,7 @@ export const projects: Project[] = [
     mediaType: "image",
     composition: "centered",
     link: "https://www.behance.net/gallery/237951137/Vsync-Campus-Companion-App-for-Students",
+    category: "Mobile app · UI/UX",
   },
   {
     id: "02",
@@ -59,6 +63,7 @@ export const projects: Project[] = [
     mediaType: "image",
     composition: "wide",
     link: "https://amplify-three-delta.vercel.app/",
+    category: "Web app · Design & build",
   },
   {
     id: "03",
@@ -77,6 +82,7 @@ export const projects: Project[] = [
     mediaType: "image",
     composition: "editorial",
     link: "https://nirvanica-life.com/",
+    category: "Website · UI/UX",
   },
   {
     id: "04",
@@ -95,5 +101,6 @@ export const projects: Project[] = [
     mediaType: "image",
     composition: "atmospheric",
     link: "https://vayoaura.com/",
+    category: "Website · UI/UX",
   },
 ]
