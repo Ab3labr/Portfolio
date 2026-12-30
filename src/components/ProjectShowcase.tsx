@@ -15,8 +15,7 @@ const LAST_INDEX = Math.max(TOTAL - 1, 0)
 
 const WHEEL_STEP_THRESHOLD = 24
 const WHEEL_GESTURE_GAP_MS = 150
-const WHEEL_QUIET_MS = 150
-const WHEEL_UNLOCK_POLL_MS = 70
+const WHEEL_BOUNDARY_HOLD_MS = 260
 const SCROLL_SETTLE_MS = 140
 const DRAG_START_PX = 6
 const SWIPE_DECIDE_PX = 5
@@ -119,8 +118,11 @@ export function ProjectShowcase() {
   const snapTimerRef = useRef(0)
 
   const wheelLockedRef = useRef(false)
+  const wheelLockDirectionRef = useRef(0)
   const wheelAccumRef = useRef(0)
-  const wheelQuietAtRef = useRef(0)
+  const wheelReverseAccumRef = useRef(0)
+  const wheelBoundaryIndexRef = useRef(-1)
+  const wheelBoundaryCommittedAtRef = useRef(0)
   const wheelUnlockTimerRef = useRef(0)
   const wheelLastEventAtRef = useRef(0)
   const wheelStartedOutsideRef = useRef(false)
@@ -307,33 +309,30 @@ export function ProjectShowcase() {
     window.clearTimeout(wheelUnlockTimerRef.current)
 
     const tryUnlock = () => {
+      if (!wheelLockedRef.current) return
+
       const now = performance.now()
-      const quietFor = now - wheelQuietAtRef.current
+      const quietFor = now - wheelLastEventAtRef.current
 
-      if (quietFor < WHEEL_QUIET_MS) {
+      if (quietFor < WHEEL_GESTURE_GAP_MS) {
         wheelUnlockTimerRef.current = window.setTimeout(
           tryUnlock,
-          WHEEL_QUIET_MS - quietFor + 20,
+          WHEEL_GESTURE_GAP_MS - quietFor + 20,
         )
         return
       }
 
-      if (!springRef.current.settled) {
-        wheelUnlockTimerRef.current = window.setTimeout(
-          tryUnlock,
-          WHEEL_UNLOCK_POLL_MS,
-        )
-        return
-      }
-
+      // The gesture has ended: release the lock immediately, even if the
+      // spring is still settling, so the next deliberate gesture is recognized.
       wheelLockedRef.current = false
+      wheelLockDirectionRef.current = 0
       wheelAccumRef.current = 0
-      wheelStartedOutsideRef.current = false
+      wheelReverseAccumRef.current = 0
     }
 
     wheelUnlockTimerRef.current = window.setTimeout(
       tryUnlock,
-      WHEEL_QUIET_MS + 20,
+      WHEEL_GESTURE_GAP_MS + 20,
     )
   }, [])
 
@@ -426,6 +425,39 @@ export function ProjectShowcase() {
     }
 
     // ---------------------------------------------------------------- wheel
+    const resetWheelLock = () => {
+      window.clearTimeout(wheelUnlockTimerRef.current)
+      wheelLockedRef.current = false
+      wheelLockDirectionRef.current = 0
+      wheelAccumRef.current = 0
+      wheelReverseAccumRef.current = 0
+    }
+
+    const isBoundaryReleaseReady = (now: number) => {
+      const guardIndex = wheelBoundaryIndexRef.current
+      if (guardIndex !== activeRef.current) return true
+      return (
+        springRef.current.settled &&
+        now - wheelBoundaryCommittedAtRef.current >= WHEEL_BOUNDARY_HOLD_MS
+      )
+    }
+
+    const commitWheelStep = (direction: number, now: number) => {
+      const next = clamp(activeRef.current + direction, 0, LAST_INDEX)
+      if (next === activeRef.current) return
+
+      wheelLockedRef.current = true
+      wheelLockDirectionRef.current = direction
+      if (next === 0 || next === LAST_INDEX) {
+        wheelBoundaryIndexRef.current = next
+        wheelBoundaryCommittedAtRef.current = now
+      } else {
+        wheelBoundaryIndexRef.current = -1
+      }
+      scheduleWheelUnlock()
+      goToStep(next)
+    }
+
     const handleWheel = (event: WheelEvent) => {
       if (event.ctrlKey) return
 
@@ -437,14 +469,15 @@ export function ProjectShowcase() {
         scrollY >= metrics.top - 1 && scrollY <= lastStepY + 1
 
       if (now - wheelLastEventAtRef.current > WHEEL_GESTURE_GAP_MS) {
+        resetWheelLock()
         wheelStartedOutsideRef.current = false
-        wheelAccumRef.current = 0
       }
       wheelLastEventAtRef.current = now
 
       if (!inPinnedRange) {
+        resetWheelLock()
+        wheelBoundaryIndexRef.current = -1
         wheelStartedOutsideRef.current = true
-        wheelAccumRef.current = 0
         return
       }
 
@@ -462,26 +495,70 @@ export function ProjectShowcase() {
       // momentum; absorb it so the section settles on project one.
       if (wheelStartedOutsideRef.current) {
         event.preventDefault()
-        wheelLockedRef.current = true
-        wheelQuietAtRef.current = now
         wheelAccumRef.current = 0
-        scheduleWheelUnlock()
+        wheelReverseAccumRef.current = 0
         return
       }
 
       if (wheelLockedRef.current) {
+        const lockedDirection = wheelLockDirectionRef.current
+        const sameDirection = direction === lockedDirection
+        const atLockedBoundary =
+          (lockedDirection < 0 && activeRef.current <= 0) ||
+          (lockedDirection > 0 && activeRef.current >= LAST_INDEX)
+
+        if (sameDirection && atLockedBoundary) {
+          // Absorb the momentum that arrives at the boundary so the project is
+          // not skipped. Once the transition has settled and held, hand the
+          // remaining gesture back to the page to continue into Hero/Skills.
+          if (isBoundaryReleaseReady(now)) {
+            wheelBoundaryIndexRef.current = -1
+            resetWheelLock()
+            return
+          }
+          event.preventDefault()
+          wheelReverseAccumRef.current = 0
+          return
+        }
+
+        if (!sameDirection) {
+          // A deliberate reversal retargets the active step even while the
+          // previous transition is still running.
+          wheelReverseAccumRef.current += deltaY
+          if (
+            Math.abs(wheelReverseAccumRef.current) >= WHEEL_STEP_THRESHOLD
+          ) {
+            event.preventDefault()
+            wheelAccumRef.current = 0
+            wheelReverseAccumRef.current = 0
+            commitWheelStep(direction, now)
+            return
+          }
+          event.preventDefault()
+          return
+        }
+
         event.preventDefault()
-        wheelQuietAtRef.current = now
-        scheduleWheelUnlock()
+        wheelReverseAccumRef.current = 0
         return
       }
 
       const atStart = activeRef.current <= 0 && direction < 0
       const atEnd = activeRef.current >= LAST_INDEX && direction > 0
       if (atStart || atEnd) {
+        if (!isBoundaryReleaseReady(now)) {
+          // A slow notch following the one that arrived at the boundary is
+          // still part of the boundary protection, not an exit yet.
+          event.preventDefault()
+          wheelAccumRef.current = 0
+          wheelReverseAccumRef.current = 0
+          return
+        }
         // Release the page: up from the first project returns to the Hero,
-        // down from the last continues into Help.
+        // down from the last continues into Skills.
+        wheelBoundaryIndexRef.current = -1
         wheelAccumRef.current = 0
+        wheelReverseAccumRef.current = 0
         return
       }
 
@@ -494,10 +571,8 @@ export function ProjectShowcase() {
       if (Math.abs(wheelAccumRef.current) < WHEEL_STEP_THRESHOLD) return
 
       wheelAccumRef.current = 0
-      wheelLockedRef.current = true
-      wheelQuietAtRef.current = now
-      scheduleWheelUnlock()
-      goToStep(activeRef.current + direction)
+      wheelReverseAccumRef.current = 0
+      commitWheelStep(direction, now)
     }
 
     window.addEventListener("wheel", handleWheel, { passive: false })

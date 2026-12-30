@@ -830,6 +830,8 @@
   }
 
   .projects-controls {
+    position: relative;
+    z-index: 2;
     align-self: end;
     justify-self: end;
     grid-area: 1 / 1;
