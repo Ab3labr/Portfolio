@@ -1,6 +1,14 @@
 @import url("https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600&family=Cormorant+Garamond:wght@300;400&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,600;1,9..40,300;1,9..40,600&display=swap");
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Nalieta";
+  src: url("/fonts/nalieta-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --ink: #f3f1ec;
   --ink-soft: #faf8f4;
