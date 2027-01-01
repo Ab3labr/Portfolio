@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useState } from "react"
 import {
   siAcode,
   siClaudecode,
@@ -15,6 +15,7 @@ import { featuredSkills, skillCategories } from "../data/skills"
 import { Reveal } from "./Reveal"
 import { Text } from "./primitives"
 import TechText from "./TechText"
+import LogoLoop, { type LogoItem } from "./LogoLoop"
 
 const skillsTitleText = "Things I work with."
 
@@ -31,10 +32,24 @@ const skillIconPaths: Record<(typeof featuredSkills)[number], string> = {
   "Claude Code": siClaudecode.path,
 }
 
+const skillLogos: LogoItem[] = featuredSkills.map((skill) => ({
+  ariaLabel: skill,
+  node: (
+    <>
+      <svg
+        className="skills-marquee-icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d={skillIconPaths[skill]} />
+      </svg>
+      <span className="sr-only">{skill}</span>
+    </>
+  ),
+}))
+
 export function SkillsSection() {
-  const trackRef = useRef<HTMLDivElement>(null)
-  const sequenceRef = useRef<HTMLUListElement>(null)
-  const [sequenceCount, setSequenceCount] = useState(2)
   const [titleFontSize, setTitleFontSize] = useState(72)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
 
@@ -60,31 +75,6 @@ export function SkillsSection() {
     updatePreference()
     query.addEventListener("change", updatePreference)
     return () => query.removeEventListener("change", updatePreference)
-  }, [])
-
-  useLayoutEffect(() => {
-    const track = trackRef.current
-    const sequence = sequenceRef.current
-    if (!track || !sequence) return
-
-    const updateMarquee = () => {
-      const sequenceWidth = sequence.getBoundingClientRect().width
-      const containerWidth = track.parentElement?.getBoundingClientRect().width ?? 0
-      if (!sequenceWidth || !containerWidth) return
-
-      track.style.setProperty("--skills-marquee-distance", `${sequenceWidth}px`)
-      const nextSequenceCount = Math.max(2, Math.ceil(containerWidth / sequenceWidth) + 1)
-      setSequenceCount((currentCount) =>
-        currentCount === nextSequenceCount ? currentCount : nextSequenceCount,
-      )
-    }
-
-    const resizeObserver = new ResizeObserver(updateMarquee)
-    resizeObserver.observe(sequence)
-    if (track.parentElement) resizeObserver.observe(track.parentElement)
-    updateMarquee()
-
-    return () => resizeObserver.disconnect()
   }, [])
 
   return (
@@ -159,31 +149,41 @@ export function SkillsSection() {
         </div>
 
         <Reveal className="skills-marquee">
-          <div className="skills-marquee-track" ref={trackRef}>
-            {Array.from({ length: sequenceCount }, (_, copy) => (
-              <ul
-                className="skills-marquee-group"
-                key={copy}
-                ref={copy === 0 ? sequenceRef : undefined}
-                aria-label={copy === 0 ? "Featured technologies" : undefined}
-                aria-hidden={copy !== 0}
-              >
-                {featuredSkills.map((skill) => (
-                  <li className="skills-marquee-item" key={skill}>
-                    <span className="skills-marquee-label">{skill}</span>
-                    <svg
-                      className="skills-marquee-icon"
-                      viewBox="0 0 24 24"
-                      aria-hidden="true"
-                      focusable="false"
-                    >
-                      <path d={skillIconPaths[skill]} />
-                    </svg>
-                  </li>
-                ))}
-              </ul>
-            ))}
-          </div>
+          {prefersReducedMotion ? (
+            <ul
+              className="skills-marquee-static"
+              aria-label="Featured technologies"
+            >
+              {featuredSkills.map((skill) => (
+                <li className="skills-marquee-item" key={skill}>
+                  <span className="skills-marquee-label">{skill}</span>
+                  <svg
+                    className="skills-marquee-icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d={skillIconPaths[skill]} />
+                  </svg>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <LogoLoop
+              logos={skillLogos}
+              speed={40}
+              direction="left"
+              logoHeight={40}
+              gap={38}
+              pauseOnHover
+              fadeOut={false}
+              scaleOnHover={false}
+              intro={false}
+              draggable
+              ariaLabel="Featured technologies"
+              style={{ color: "var(--muted)" }}
+            />
+          )}
         </Reveal>
       </div>
     </section>

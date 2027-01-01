@@ -1308,11 +1308,10 @@ export function ProjectShowcase() {
       aria-labelledby="projects-heading"
       onKeyDown={handleKeyDown}
     >
-      <div
-        ref={trackRef}
-        className="projects-track"
-        style={{ height: `${Math.max(TOTAL, 1) * 100}svh` }}
-      >
+      {/* Track height lives in WorkCarousel.css (--projects-steps): one
+          extra step beyond the projects creates the pinned final-screen
+          scroll distance that Skills reveals over (see .skills-section). */}
+      <div ref={trackRef} className="projects-track">
         <div
           ref={stageRef}
           className="projects-stage"

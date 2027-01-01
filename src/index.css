@@ -952,12 +952,14 @@ em {
 
 .skills-section {
   position: relative;
+  z-index: 3;
+  /* Pull up over the pinned final project screen (track extended by one
+     step in WorkCarousel.css) so Skills reveals over Projects, mirroring
+     the Hero -> Projects transition. Background is the opaque equivalent
+     of the previous translucent gradient over the page colour. */
+  margin-top: -100svh;
   padding: 6rem var(--page-gutter) 1.5rem;
-  background: linear-gradient(
-    180deg,
-    rgba(239, 238, 232, 0.94),
-    rgba(243, 241, 236, 0.82)
-  );
+  background: linear-gradient(180deg, #efeee8 0%, #f3f1ec 100%);
   overflow: hidden;
 }
 
@@ -1073,22 +1075,16 @@ em {
   overflow: hidden;
 }
 
-.skills-marquee-track {
+/* Static fallback list (rendered only under reduced motion; the animated
+   loop is the LogoLoop component in .skills-marquee). */
+.skills-marquee-static {
   display: flex;
-  width: max-content;
-  animation: skills-marquee 38s linear infinite;
-  will-change: transform;
-  padding-left: var(--page-gutter);
-  gap: 0;
-}
-
-.skills-marquee-group {
-  display: flex;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.2rem;
+  justify-content: flex-start;
+  gap: 0.75rem 1rem;
   margin: 0;
-  padding: 0 1.2rem 0 0;
+  padding: 0 var(--page-gutter);
   list-style: none;
 }
 
@@ -1121,17 +1117,7 @@ em {
   fill: currentColor;
 }
 
-@keyframes skills-marquee {
-  to {
-    transform: translate3d(calc(-1 * var(--skills-marquee-distance)), 0, 0);
-  }
-}
 
-@media (hover: hover) {
-  .skills-marquee:hover .skills-marquee-track {
-    animation-play-state: paused;
-  }
-}
 
 @media (max-width: 800px) {
   .skills-section {
@@ -1176,12 +1162,12 @@ em {
 
 .help-section {
   position: relative;
+  /* Above the pinned Projects stage (z2) / Skills reveal (z3) so the
+     lingering stage bottom never paints over this section. */
+  z-index: 4;
   padding: 7.75rem 0 6.75rem;
-  background: linear-gradient(
-    180deg,
-    rgba(239, 238, 232, 0.94),
-    rgba(243, 241, 236, 0.82)
-  );
+  /* Opaque equivalent of the previous translucent gradient (see Skills). */
+  background: linear-gradient(180deg, #efeee8 0%, #f3f1ec 100%);
   overflow: hidden;
 }
 
@@ -1561,27 +1547,9 @@ em {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skills-marquee-track {
-    display: block;
-    width: auto;
-    animation: none;
-    transform: none;
-    will-change: auto;
-    padding-left: 0;
+  .skills-section {
+    margin-top: 0;
   }
-
-  .skills-marquee-group {
-    min-width: 0;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 0.75rem 1rem;
-    padding: 0 var(--page-gutter);
-  }
-
-  .skills-marquee-group:not(:first-child) {
-    display: none;
-  }
-
 }
 
 .project-reel {

@@ -18,6 +18,9 @@
   --projects-pad-y: clamp(1.35rem, 2.8vh, 2rem);
   --projects-card-top: 54%;
   --projects-card-width: clamp(30rem, 54vw, 58rem);
+  /* Track steps = projects + 1: the extra step keeps the final project
+     pinned while Skills reveals over it (see .skills-section). */
+  --projects-steps: 5;
   --projects-info-width: clamp(11rem, 17vw, 15rem);
   --projects-index-width: clamp(9rem, 15vw, 12.5rem);
 
@@ -35,12 +38,14 @@
 @media (prefers-reduced-motion: reduce) {
   .projects {
     margin-top: 0;
+    --projects-steps: 4;
   }
 }
 
 .projects-track {
   position: relative;
   width: 100%;
+  height: calc(var(--projects-steps) * 100svh);
 }
 
 .projects-stage {
