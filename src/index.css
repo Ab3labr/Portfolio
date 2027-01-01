@@ -1023,7 +1023,6 @@ em {
   line-height: 1.6;
 }
 
-.skills-intro,
 .work-intro-description {
   opacity: 0;
   transform: translateY(12px);
@@ -1032,7 +1031,6 @@ em {
     transform 750ms var(--ease-cinematic) 100ms;
 }
 
-.skills-heading.is-visible .skills-intro,
 .work-intro-copy.is-visible .work-intro-description {
   opacity: 1;
   transform: translateY(0);

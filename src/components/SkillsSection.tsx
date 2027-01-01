@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   siAcode,
   siClaudecode,
@@ -12,8 +12,8 @@ import {
   siTypescript,
 } from "simple-icons"
 import { featuredSkills, skillCategories } from "../data/skills"
-import { Reveal } from "./Reveal"
 import { Text } from "./primitives"
+import { subscribeToScrollFrame } from "./scrollFrame"
 import TechText from "./TechText"
 import LogoLoop, { type LogoItem } from "./LogoLoop"
 
@@ -50,6 +50,7 @@ const skillLogos: LogoItem[] = featuredSkills.map((skill) => ({
 }))
 
 export function SkillsSection() {
+  const sectionRef = useRef<HTMLElement>(null)
   const [titleFontSize, setTitleFontSize] = useState(72)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
 
@@ -77,15 +78,77 @@ export function SkillsSection() {
     return () => query.removeEventListener("change", updatePreference)
   }, [])
 
+  // Scroll-linked progressive reveal: each .skill-reveal element fades/rises
+  // as its top travels from 90% to ~56% of viewport height (staggered by
+  // index), driven by the shared scroll-frame subscription and written
+  // straight to the DOM — no React re-renders, fully reversible. Elements
+  // carry no hidden CSS state, so content is visible if this never runs.
+  useEffect(() => {
+    const section = sectionRef.current
+    if (!section) return
+
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let unsubscribe: (() => void) | null = null
+    let targets: HTMLElement[] = []
+
+    const clearStyles = () => {
+      targets.forEach((el) => {
+        el.style.opacity = ""
+        el.style.transform = ""
+      })
+    }
+
+    const update = () => {
+      if (motionQuery.matches) return
+      const viewportHeight = window.innerHeight
+      const range = viewportHeight * 0.34
+      targets.forEach((el, index) => {
+        const top = el.getBoundingClientRect().top
+        const start = viewportHeight * 0.9 - index * 26
+        const linear = Math.min(Math.max((start - top) / range, 0), 1)
+        const progress = linear * linear * (3 - 2 * linear)
+        el.style.opacity = (0.08 + 0.92 * progress).toFixed(3)
+        el.style.transform = `translate3d(0, ${((1 - progress) * 14).toFixed(2)}px, 0)`
+      })
+    }
+
+    const apply = () => {
+      targets = [...section.querySelectorAll<HTMLElement>(".skill-reveal")]
+      if (motionQuery.matches) {
+        clearStyles()
+        unsubscribe?.()
+        unsubscribe = null
+        return
+      }
+      if (!unsubscribe) {
+        unsubscribe = subscribeToScrollFrame(update)
+      }
+      update()
+    }
+
+    apply()
+    const handleMotionChange = () => apply()
+    motionQuery.addEventListener("change", handleMotionChange)
+    window.addEventListener("resize", update, { passive: true })
+
+    return () => {
+      motionQuery.removeEventListener("change", handleMotionChange)
+      window.removeEventListener("resize", update)
+      unsubscribe?.()
+      clearStyles()
+    }
+  }, [])
+
   return (
     <section
+      ref={sectionRef}
       className="skills-section"
       id="skills"
       aria-labelledby="skills-title"
     >
       <div className="skills-inner">
-        <Reveal className="skills-heading">
-          <div>
+        <div className="skills-heading">
+          <div className="skill-reveal">
             <Text className="micro-label skills-kicker">SKILLS / PRACTICE</Text>
             <Text as="h2" className="skills-title" id="skills-title">
               {prefersReducedMotion ? (
@@ -124,31 +187,25 @@ export function SkillsSection() {
               )}
             </Text>
           </div>
-          <Text className="skills-intro">
+          <Text className="skills-intro skill-reveal">
             From first sketch to working screen, this is what I use to get there.
           </Text>
-        </Reveal>
+        </div>
 
         <div className="skills-categories">
-          {skillCategories.map((category, index) => (
-            <Reveal
-              className="skills-category-reveal"
-              delay={index * 90}
-              key={category.title}
-            >
-              <article className="skills-category">
-                <Text as="h3" className="skills-category-title">
-                  {category.title}
-                </Text>
-                <Text className="skills-category-items">
-                  {category.skills.join(" · ")}
-                </Text>
-              </article>
-            </Reveal>
+          {skillCategories.map((category) => (
+            <article className="skills-category skill-reveal" key={category.title}>
+              <Text as="h3" className="skills-category-title">
+                {category.title}
+              </Text>
+              <Text className="skills-category-items">
+                {category.skills.join(" · ")}
+              </Text>
+            </article>
           ))}
         </div>
 
-        <Reveal className="skills-marquee">
+        <div className="skills-marquee skill-reveal">
           {prefersReducedMotion ? (
             <ul
               className="skills-marquee-static"
@@ -184,7 +241,7 @@ export function SkillsSection() {
               style={{ color: "var(--muted)" }}
             />
           )}
-        </Reveal>
+        </div>
       </div>
     </section>
   )
