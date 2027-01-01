@@ -993,6 +993,25 @@ em {
   line-height: 1;
 }
 
+/* TechText canvas wrapper for the Skills heading: fills the existing
+   one-line heading box (line-height: 1) so layout is unchanged. */
+.skills-techtext {
+  display: block;
+  height: 1em;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .skills-intro {
   max-width: 30rem;
   margin: 0 0 0.25rem;
@@ -1182,19 +1201,6 @@ em {
   letter-spacing: -0.02em;
   opacity: 0;
   transition: opacity 650ms var(--ease-cinematic) 20ms;
-}
-
-/* Visually-hidden text utility (used for Variable Proximity headings). */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 .help-rule {
@@ -4084,6 +4090,50 @@ em {
 /* ==========================================================================
    Postcard / Editorial Hero Section
    ========================================================================== */
+
+/* Scroll-driven pinned reveal: the Hero stays pinned inside a 200svh
+   wrapper while Projects (pulled up -100svh, see WorkCarousel.css) slides
+   over it during the first viewport of scroll. --hero-exit/--hero-darken
+   are written by Hero.tsx from scroll progress. */
+.hero-pin-wrap {
+  position: relative;
+  height: 200svh;
+}
+
+.hero-section {
+  position: sticky;
+  top: 0;
+  z-index: 0;
+  height: 100svh;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Only the postcard content exits; the mountain background is a sibling
+     layer and keeps its full-bleed scale (brightness only, no transform). */
+  .hero-exit-content {
+    transform: translateY(calc(var(--hero-exit, 0) * -7svh))
+      scale(calc(1 - var(--hero-exit, 0) * 0.07));
+    opacity: calc(1 - var(--hero-exit, 0) * 0.45);
+    will-change: transform, opacity;
+  }
+
+  .hero-mountain-bg {
+    filter: brightness(calc(1 - var(--hero-darken, 0) * 0.4));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-pin-wrap {
+    height: auto;
+  }
+
+  .hero-section {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+}
 
 .hero-transition-layer {
   position: relative;

@@ -16,11 +16,15 @@ const LAST_INDEX = Math.max(TOTAL - 1, 0)
 const WHEEL_STEP_THRESHOLD = 24
 const WHEEL_GESTURE_GAP_MS = 150
 const WHEEL_BOUNDARY_HOLD_MS = 260
+const WHEEL_PX_PER_INDEX_RATIO = 0.3
+const WHEEL_SNAP_QUIET_MS = 350
+const WHEEL_CONTINUOUS_GAP_MS = 350
+const WHEEL_NOTCH_MIN_PX = 80
 const SCROLL_SETTLE_MS = 140
 const DRAG_START_PX = 6
 const SWIPE_DECIDE_PX = 5
-const SPRING_STIFFNESS = 280
-const SPRING_DAMPING = 32
+const SPRING_STIFFNESS = 170
+const SPRING_DAMPING = 26
 const SPRING_SETTLE_POS = 0.0008
 const SPRING_SETTLE_VEL = 0.004
 const SPRING_MAX_STEP = 1 / 120
@@ -127,6 +131,10 @@ export function ProjectShowcase() {
   const wheelUnlockTimerRef = useRef(0)
   const wheelLastEventAtRef = useRef(0)
   const wheelStartedOutsideRef = useRef(false)
+  const wheelTargetRef = useRef(0)
+  const wheelSnapTimerRef = useRef(0)
+  const lastScrollMoveAtRef = useRef(0)
+  const lastScrollYRef = useRef(0)
 
   const draggingRef = useRef(false)
   const suppressClickRef = useRef(false)
@@ -222,6 +230,8 @@ export function ProjectShowcase() {
         remaining -= step
       }
 
+      setActiveState(clamp(Math.round(current.pos), 0, LAST_INDEX))
+
       if (
         Math.abs(current.target - current.pos) < SPRING_SETTLE_POS &&
         Math.abs(current.vel) < SPRING_SETTLE_VEL
@@ -239,7 +249,7 @@ export function ProjectShowcase() {
     }
 
     rafRef.current = window.requestAnimationFrame(tick)
-  }, [applyProgress, stopLoop])
+  }, [applyProgress, setActiveState, stopLoop])
 
   const measure = useCallback(
     (options?: { sync?: boolean }) => {
@@ -296,6 +306,7 @@ export function ProjectShowcase() {
 
       setActiveState(clamped)
       state.target = clamped
+      wheelTargetRef.current = clamped
 
       if (reducedMotionRef.current) {
         state.pos = clamped
@@ -427,6 +438,7 @@ export function ProjectShowcase() {
 
       state.vel = carry
       state.target = target
+      wheelTargetRef.current = target
       setActiveState(target)
       startLoop()
       syncScrollToStep(target)
@@ -466,7 +478,8 @@ export function ProjectShowcase() {
       goToStep(next)
     }
 
-    const handleWheel = (event: WheelEvent) => {
+    // Legacy step-lock wheel path, retained verbatim for reduced motion.
+    const handleWheelStepLocked = (event: WheelEvent) => {
       if (event.ctrlKey) return
 
       const now = performance.now()
@@ -583,6 +596,154 @@ export function ProjectShowcase() {
       commitWheelStep(direction, now)
     }
 
+    // Continuous wheel path: deltas accumulate into a fractional target the
+    // spring follows, so trackpad streams move the gallery fluidly instead
+    // of being quantized into locked steps. Phase-1 protections are kept:
+    // entry momentum is absorbed, and boundary exit still requires the
+    // spring to have settled at the boundary for WHEEL_BOUNDARY_HOLD_MS.
+    const snapWheelToNearest = () => {
+      const nearest = clamp(Math.round(wheelTargetRef.current), 0, LAST_INDEX)
+      wheelTargetRef.current = nearest
+      springRef.current.target = nearest
+      setActiveState(nearest)
+      syncScrollToStep(nearest)
+      startLoop()
+    }
+
+    const scheduleWheelSnap = () => {
+      window.clearTimeout(wheelSnapTimerRef.current)
+      wheelSnapTimerRef.current = window.setTimeout(
+        snapWheelToNearest,
+        WHEEL_SNAP_QUIET_MS,
+      )
+    }
+
+    const handleWheelContinuous = (event: WheelEvent) => {
+      if (event.ctrlKey) return
+
+      const now = performance.now()
+      const metrics = metricsRef.current
+      const scrollY = window.scrollY
+      const lastStepY = metrics.top + LAST_INDEX * metrics.step
+      const inPinnedRange =
+        scrollY >= metrics.top - 1 && scrollY <= lastStepY + 1
+
+      const wheelGap = now - wheelLastEventAtRef.current
+      if (wheelGap > WHEEL_CONTINUOUS_GAP_MS) {
+        wheelTargetRef.current = clamp(
+          springRef.current.target,
+          0,
+          LAST_INDEX,
+        )
+        wheelBoundaryIndexRef.current = Math.round(wheelTargetRef.current)
+        wheelBoundaryCommittedAtRef.current = now
+      }
+      wheelLastEventAtRef.current = now
+
+      if (!inPinnedRange) {
+        wheelStartedOutsideRef.current = true
+        wheelBoundaryIndexRef.current = -1
+        window.clearTimeout(wheelSnapTimerRef.current)
+        return
+      }
+
+      const unit =
+        event.deltaMode === 1
+          ? 16
+          : event.deltaMode === 2
+            ? window.innerHeight
+            : 1
+      const deltaY = event.deltaY * unit
+      const direction = Math.sign(deltaY)
+      if (direction === 0) return
+
+      // Absorb the momentum of the gesture that carried the page into this
+      // section. Release requires BOTH a wheel-event gap (gesture ended)
+      // and native scroll quiescence — either alone can occur mid-gesture
+      // (absorbed events themselves stop native scroll).
+      if (wheelStartedOutsideRef.current) {
+        const scrollQuiet = now - lastScrollMoveAtRef.current > 600
+        const gestureEnded = wheelGap > 500
+        if (inPinnedRange && scrollQuiet && gestureEnded) {
+          wheelStartedOutsideRef.current = false
+        } else {
+          event.preventDefault()
+          return
+        }
+      }
+
+      const state = springRef.current
+      const target = wheelTargetRef.current
+      const pushingOut =
+        (target <= 0 && direction < 0) || (target >= LAST_INDEX && direction > 0)
+
+      if (pushingOut) {
+        const ready =
+          state.settled &&
+          Math.abs(state.pos - target) < 0.01 &&
+          now - wheelBoundaryCommittedAtRef.current >= WHEEL_BOUNDARY_HOLD_MS
+        if (ready) {
+          // Hand the remaining gesture back to the page (Hero above,
+          // Skills below) instead of trapping it at the boundary.
+          wheelBoundaryIndexRef.current = -1
+          window.clearTimeout(wheelSnapTimerRef.current)
+          return
+        }
+        event.preventDefault()
+        return
+      }
+
+      event.preventDefault()
+
+      // Discrete mouse-wheel notches commit a full step (predictable for
+      // notch wheels); smaller high-resolution deltas accumulate below.
+      if (Math.abs(deltaY) >= WHEEL_NOTCH_MIN_PX) {
+        const next = clamp(
+          Math.round(wheelTargetRef.current) + direction,
+          0,
+          LAST_INDEX,
+        )
+        wheelTargetRef.current = next
+        if (next === 0 || next === LAST_INDEX) {
+          wheelBoundaryIndexRef.current = next
+          wheelBoundaryCommittedAtRef.current = now
+        }
+        state.target = next
+        startLoop()
+        scheduleWheelSnap()
+        return
+      }
+
+      const pxPerIndex = Math.max(metrics.step, 1) * WHEEL_PX_PER_INDEX_RATIO
+      const previousTarget = wheelTargetRef.current
+      const nextTarget = clamp(
+        previousTarget + deltaY / pxPerIndex,
+        0,
+        LAST_INDEX,
+      )
+      wheelTargetRef.current = nextTarget
+
+      if (
+        (nextTarget === 0 && previousTarget > 0) ||
+        (nextTarget === LAST_INDEX && previousTarget < LAST_INDEX)
+      ) {
+        wheelBoundaryIndexRef.current = Math.round(nextTarget)
+        wheelBoundaryCommittedAtRef.current = now
+      }
+
+      state.target = nextTarget
+      startLoop()
+      scheduleWheelSnap()
+    }
+
+    const handleWheel = (event: WheelEvent) => {
+      if (reducedMotionRef.current) {
+        handleWheelStepLocked(event)
+      } else {
+        handleWheelContinuous(event)
+      }
+    }
+
     window.addEventListener("wheel", handleWheel, { passive: false })
 
     // --------------------------------------------------------------- scroll
@@ -603,6 +764,7 @@ export function ProjectShowcase() {
 
       state.vel = 0
       state.target = nearest
+      wheelTargetRef.current = nearest
       setActiveState(nearest)
       syncScrollToStep(nearest)
       startLoop()
@@ -619,6 +781,11 @@ export function ProjectShowcase() {
       const lastStepY = metrics.top + LAST_INDEX * metrics.step
       const inTravel = scrollY >= metrics.top - 1 && scrollY <= lastStepY + 1
       const now = performance.now()
+
+      if (Math.abs(scrollY - lastScrollYRef.current) > 0.5) {
+        lastScrollYRef.current = scrollY
+        lastScrollMoveAtRef.current = now
+      }
 
       if (now < syncGuardUntilRef.current) return
 
@@ -801,6 +968,127 @@ export function ProjectShowcase() {
     window.addEventListener("pointerup", finishMouseDrag)
     window.addEventListener("pointercancel", finishMouseDrag)
 
+    // ------------------------------------------------------- image hover
+    // Pointer-tracked parallax + subtle perspective tilt on the active
+    // card's media. Fully ref/RAF driven (no React re-renders), mouse and
+    // fine-pointer only, disabled under reduced motion. Transforms are
+    // applied to the inner media/img so they never fight the card
+    // transforms written by applyProgress.
+    const fineHoverQuery = window.matchMedia(
+      "(hover: hover) and (pointer: fine)",
+    )
+    const hover = {
+      raf: 0,
+      media: null as HTMLElement | null,
+      img: null as HTMLElement | null,
+      x: 0,
+      y: 0,
+      s: 1.001,
+      tx: 0,
+      ty: 0,
+      ts: 1.001,
+      last: 0,
+    }
+
+    const clearHoverStyles = () => {
+      if (hover.media) hover.media.style.transform = ""
+      if (hover.img) {
+        hover.img.style.transform = ""
+        hover.img.style.transition = ""
+      }
+      hover.media = null
+      hover.img = null
+    }
+
+    const applyHover = () => {
+      if (hover.media) {
+        hover.media.style.transform = `perspective(950px) rotateX(${(-hover.y * 3.2).toFixed(3)}deg) rotateY(${(hover.x * 4.2).toFixed(3)}deg) scale(${(1 + (hover.s - 1.001) * 0.35).toFixed(4)})`
+      }
+      if (hover.img) {
+        hover.img.style.transform = `translate3d(${(hover.x * -12).toFixed(2)}px, ${(hover.y * -8).toFixed(2)}px, 0) scale(${hover.s.toFixed(4)})`
+      }
+    }
+
+    const hoverTick = (now: number) => {
+      hover.raf = 0
+      const dt = Math.min(Math.max(now - hover.last, 0), 64)
+      hover.last = now
+      const ease = 1 - Math.exp(-dt / 110)
+      hover.x += (hover.tx - hover.x) * ease
+      hover.y += (hover.ty - hover.y) * ease
+      hover.s += (hover.ts - hover.s) * ease
+      const settled =
+        Math.abs(hover.tx - hover.x) < 0.002 &&
+        Math.abs(hover.ty - hover.y) < 0.002 &&
+        Math.abs(hover.ts - hover.s) < 0.002
+      if (settled) {
+        hover.x = hover.tx
+        hover.y = hover.ty
+        hover.s = hover.ts
+        if (hover.tx === 0 && hover.ty === 0) {
+          clearHoverStyles()
+        } else {
+          applyHover()
+        }
+        return
+      }
+      applyHover()
+      hover.raf = window.requestAnimationFrame(hoverTick)
+    }
+
+    const scheduleHover = () => {
+      if (!hover.raf) {
+        hover.last = performance.now()
+        hover.raf = window.requestAnimationFrame(hoverTick)
+      }
+    }
+
+    const resetHoverTarget = () => {
+      if (!hover.media) return
+      hover.tx = 0
+      hover.ty = 0
+      hover.ts = 1.001
+      scheduleHover()
+    }
+
+    const handleHoverMove = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || draggingRef.current) return
+      if (!fineHoverQuery.matches || reducedMotionRef.current) return
+
+      const target =
+        event.target instanceof Element
+          ? event.target.closest(".projects-card-link")
+          : null
+      if (!target) {
+        resetHoverTarget()
+        return
+      }
+
+      const media = target.querySelector<HTMLElement>(".projects-card-media")
+      if (!media) return
+      const img = target.querySelector<HTMLElement>(".projects-card-image")
+
+      if (hover.media !== media) {
+        clearHoverStyles()
+        hover.media = media
+        hover.img = img
+        hover.x = 0
+        hover.y = 0
+        hover.s = 1.001
+        if (img) img.style.transition = "none"
+      }
+
+      const rect = media.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      hover.tx = clamp(((event.clientX - rect.left) / rect.width) * 2 - 1, -1, 1)
+      hover.ty = clamp(((event.clientY - rect.top) / rect.height) * 2 - 1, -1, 1)
+      hover.ts = img ? 1.08 : 1.001
+      scheduleHover()
+    }
+
+    reel.addEventListener("pointermove", handleHoverMove, { passive: true })
+    reel.addEventListener("pointerleave", resetHoverTarget)
+
     // ------------------------------------------------------------- touch swipe
     let touchDrag: TouchDragState | null = null
 
@@ -940,6 +1228,7 @@ export function ProjectShowcase() {
       window.removeEventListener("scroll", handleScroll)
       window.removeEventListener("resize", handleResize)
       window.clearTimeout(snapTimerRef.current)
+      window.clearTimeout(wheelSnapTimerRef.current)
       window.clearTimeout(wheelUnlockTimerRef.current)
       window.clearTimeout(suppressClickTimerRef.current)
       if (resizeRaf) window.cancelAnimationFrame(resizeRaf)
@@ -949,6 +1238,10 @@ export function ProjectShowcase() {
       reel.removeEventListener("click", handleReelClickCapture, true)
       reel.removeEventListener("dragstart", preventNativeDrag)
       reel.removeEventListener("pointerdown", handlePointerDown)
+      reel.removeEventListener("pointermove", handleHoverMove)
+      reel.removeEventListener("pointerleave", resetHoverTarget)
+      if (hover.raf) window.cancelAnimationFrame(hover.raf)
+      clearHoverStyles()
       window.removeEventListener("pointermove", handlePointerMove)
       window.removeEventListener("pointerup", finishMouseDrag)
       window.removeEventListener("pointercancel", finishMouseDrag)

@@ -29,7 +29,10 @@ export function Hero() {
       }
 
       const bounds = section.getBoundingClientRect()
-      const progress = clamp(-bounds.top / Math.max(bounds.height, 1))
+      // The section is sticky-pinned while Projects reveals over it, so
+      // bounds.top stays 0 during the transition; drive progress from
+      // scrollY relative to the section's own height instead.
+      const progress = clamp(window.scrollY / Math.max(bounds.height, 1))
 
       section.style.setProperty(
         "--hero-exit",
@@ -85,6 +88,9 @@ export function Hero() {
         <div className="hero-transition-layer">
           <div className="hero-mountain-bg" aria-hidden="true" />
 
+          {/* Exit animation applies to this content wrapper only, so the
+              mountain background stays full-bleed at a constant scale. */}
+          <div className="hero-exit-content">
           {/* Top-left brand symbol */}
           <div className="hero-brand-mark" aria-hidden="true">
             <img
@@ -218,6 +224,7 @@ export function Hero() {
               />
             </div>
           </article>
+          </div>
         </div>
       </div>
     </section>

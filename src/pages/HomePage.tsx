@@ -9,7 +9,9 @@ export function HomePage() {
   return (
     <>
       <Seo />
-      <Hero />
+      <div className="hero-pin-wrap">
+        <Hero />
+      </div>
       <ProjectShowcase />
       <SkillsSection />
       <HelpSection />
