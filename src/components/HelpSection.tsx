@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
+
+import VariableProximity from "./VariableProximity"
 
 const services = [
   {
@@ -17,6 +19,19 @@ const services = [
 
 export function HelpSection() {
   const sectionRef = useRef<HTMLElement>(null)
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  )
+
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const updatePreference = () => setPrefersReducedMotion(query.matches)
+    updatePreference()
+    query.addEventListener("change", updatePreference)
+    return () => query.removeEventListener("change", updatePreference)
+  }, [])
 
   useEffect(() => {
     const section = sectionRef.current
@@ -57,7 +72,19 @@ export function HelpSection() {
       <div className="help-inner">
         <header className="help-header">
           <h2 id="help-title" className="help-title">
-            How can I help you?
+            {prefersReducedMotion ? (
+              "How can I help you?"
+            ) : (
+              <VariableProximity
+                label="How can I help you?"
+                fromFontVariationSettings="'wght' 500"
+                toFontVariationSettings="'wght' 720"
+                radius={170}
+                falloff="gaussian"
+                smoothing={0.3}
+                idleWave={false}
+              />
+            )}
           </h2>
           <span className="help-rule" aria-hidden="true" />
         </header>
@@ -69,7 +96,19 @@ export function HelpSection() {
               <h3 className="help-heading">
                 <span className="help-heading-mask">
                   <span className="help-heading-reveal">
-                    {service.title}
+                    {prefersReducedMotion ? (
+                      service.title
+                    ) : (
+                      <VariableProximity
+                        label={service.title}
+                        fromFontVariationSettings="'wght' 400"
+                        toFontVariationSettings="'wght' 720"
+                        radius={170}
+                        falloff="gaussian"
+                        smoothing={0.3}
+                        idleWave={false}
+                      />
+                    )}
                   </span>
                 </span>
               </h3>
