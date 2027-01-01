@@ -23,6 +23,7 @@ const SPRING_STIFFNESS = 280
 const SPRING_DAMPING = 32
 const SPRING_SETTLE_POS = 0.0008
 const SPRING_SETTLE_VEL = 0.004
+const SPRING_MAX_STEP = 1 / 120
 
 type LayoutMode = "desktop" | "tablet" | "mobile"
 
@@ -205,14 +206,21 @@ export function ProjectShowcase() {
 
     const tick = (now: number) => {
       const current = springRef.current
-      const dt = Math.min(Math.max((now - lastFrameRef.current) / 1000, 0), 0.032)
+      let remaining = Math.min(
+        Math.max((now - lastFrameRef.current) / 1000, 0),
+        0.032,
+      )
       lastFrameRef.current = now
 
-      const accel =
-        SPRING_STIFFNESS * (current.target - current.pos) -
-        SPRING_DAMPING * current.vel
-      current.vel += accel * dt
-      current.pos += current.vel * dt
+      while (remaining > 0) {
+        const step = Math.min(remaining, SPRING_MAX_STEP)
+        const accel =
+          SPRING_STIFFNESS * (current.target - current.pos) -
+          SPRING_DAMPING * current.vel
+        current.vel += accel * step
+        current.pos += current.vel * step
+        remaining -= step
+      }
 
       if (
         Math.abs(current.target - current.pos) < SPRING_SETTLE_POS &&
@@ -650,6 +658,10 @@ export function ProjectShowcase() {
         LAST_INDEX,
       )
       const state = springRef.current
+      const targetScrollY = Math.round(metrics.top + state.target * metrics.step)
+      if (!state.settled && Math.abs(scrollY - targetScrollY) <= 1) {
+        return
+      }
       stopLoop()
       state.pos = raw
       state.vel = 0
